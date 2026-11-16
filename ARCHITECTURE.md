@@ -4,7 +4,7 @@ This document describes the internal architecture of morph.nvim, a React-like co
 
 ## Overview
 
-morph.nvim is implemented as a single file (`lua/morph.lua`) for easy vendoring by plugin authors. It provides a declarative, component-based API for building interactive text UIs in Neovim buffers.
+morph.nvim's own code is a single file (`lua/morph.lua`), beside the libraries it vendors under `lua/morph/vendor/`, such as img.nvim. It provides a declarative, component-based API for building interactive text UIs in Neovim buffers.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
@@ -310,7 +310,7 @@ changes.
 
 ### Single-File Architecture
 
-The entire framework lives in one file for easy vendoring. Plugin authors can add morph.nvim as a git submodule and require it directly without dependency management concerns.
+The framework's own code lives in one file, and the libraries it depends on are vendored beside it with nvelope. Plugin authors vendor morph the same way: nvelope copies morph and its dependencies into their plugin, so the plugin's users install nothing extra. Each release is also published as an artifact tag holding morph and its dependencies bundled into one `init.lua`, for authors who add morph as a git submodule instead.
 
 ### No Virtual DOM Diffing
 

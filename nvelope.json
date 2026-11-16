@@ -1,9 +1,15 @@
 {
-  "dependencies": {},
+  "dependencies": {
+    "img": {
+      "entry": "img",
+      "ref": "v0.2.8",
+      "repo": "jrop/img.nvim"
+    }
+  },
   "dev_dependencies": {
     "test": {
       "entry": "test",
-      "ref": "v0.4.2",
+      "ref": "v0.4.5",
       "repo": "jrop/test.nvim"
     }
   },

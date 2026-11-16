@@ -9,9 +9,9 @@ emmylua_check = "github:EmmyLuaLs/emmylua-analyzer-rust"
 emmylua_ls = "github:EmmyLuaLs/emmylua-analyzer-rust"
 
 [tools]
-"aqua:neovim/neovim" = "0.12.6"
+"aqua:neovim/neovim" = "0.13.0"
 stylua = "2.6.0"
-"github:jrop/nvelope.nvim" = "0.6.2"
+"github:jrop/nvelope.nvim" = "0.6.4"
 
 [tools.emmylua_check]
 version = "0.25.1"
@@ -48,9 +48,17 @@ fmt = "stylua ."
 # The type-test fixtures carry deliberate errors, and spec/types_spec.lua checks
 # them as their own workspace.
 [tasks.lint]
+depends = ["installed"]
 run = "emmylua_check --warnings-as-errors --ignore 'spec/types/**' ."
 
+# git ignores the dev dependencies, so a fresh clone needs `nvl install` before
+# the tasks that use them.
+[tasks.installed]
+hide = true
+run = '[ -f lua/morph/vendor/test.lua ] || { echo "lua/morph/vendor/test.lua is missing: run \`nvl install\`" >&2; exit 1; }'
+
 [tasks."test:version"]
+depends = ["installed"]
 usage = '''
 arg "<version>"
 flag "--coverage"
@@ -69,17 +77,17 @@ mise exec "$tool" -- nvim --clean -l lua/morph/vendor/test.lua ${usage_coverage:
 '''
 
 [tasks.test]
-run = "mise run test:version 0.12.5"
+run = "mise run test:version 0.13.0"
 
 [tasks."test:all"]
 run = '''
-for v in 0.10.4 0.11.7 0.12.5 nightly; do
+for v in 0.10.4 0.11.7 0.12.5 0.13.0 nightly; do
   mise run test:version "$v"
 done
 '''
 
 [tasks."test:coverage"]
-run = "mise run test:version --coverage 0.12.5"
+run = "mise run test:version --coverage 0.13.0"
 
 [tasks.bench]
 description = "Run headless benchmarks (benches/change_pipeline.lua)"

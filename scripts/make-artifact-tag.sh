@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 #
-# After tagging a release (say, v1.2.3), use this script to publish
-# lua/morph.lua in an artifact branch: artifact-v1.2.3:init.lua. To do so,
-# invoke the script from the root of the repo like so:
+# After tagging a release (say, v1.2.3), use this script to publish morph,
+# bundled by nvelope with its vendored dependencies into one file, in an
+# artifact branch: artifact-v1.2.3:init.lua. To do so, invoke the script from
+# the root of the repo like so:
 #
 # ./scripts/make-artifact-tag.sh v1.2.3
 #
@@ -30,8 +31,11 @@ if [[ "$ARTIFACT_TAG" = "$EXISTING_ARTIFACT_TAG" ]]; then
   exit 1
 fi
 
+BUILD="$ARTIFACT_TAG-build"
 git worktree add --orphan -b "$ARTIFACT_TAG" "$ARTIFACT_TAG"
-git cat-file -p "$TAG":lua/morph.lua > "$ARTIFACT_TAG"/init.lua
+git worktree add --detach "$BUILD" "$TAG"
+mise exec -- nvl -C "$BUILD" build morph --out "$PWD/$ARTIFACT_TAG/init.lua"
+git worktree remove -f "$BUILD"
 
 pushd "$ARTIFACT_TAG"
 git add --all

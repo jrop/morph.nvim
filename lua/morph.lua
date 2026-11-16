@@ -716,6 +716,8 @@ Morph.__index = Morph
 --- @field last_invoke_time integer uv.now() of the last render, seeding the debounce window
 --- @field teardown_done boolean Idempotence guard: buffer deletion and explicit unmount can both tear down
 --- @field mounted boolean True while mounted; stale rerenders no-op after unmount
+--- @field rendering boolean True while a render runs
+--- @field render_again boolean A rerender was asked for while one ran
 --- @field unmount_autocmd_id integer? BufDelete/BufUnload/BufWipeout autocmd that tears the mount down
 --- @field private stamp_seq integer Counter for minted region stamps (hex sequence ids)
 local Reconciler = {}
@@ -739,6 +741,8 @@ function Reconciler.new(document, tree, opts)
     last_invoke_time = 0,
     teardown_done = false,
     mounted = false,
+    rendering = false,
+    render_again = false,
     stamp_seq = 0,
   }, Reconciler)
 
@@ -1034,16 +1038,33 @@ function Reconciler:reconcile_component(old_tree, new_tag)
   return result
 end
 
---- Perform a full re-render of the component tree.
+--- Perform a full re-render of the component tree. A rerender asked for
+--- while one runs waits for it, and then runs once. A render can run the event
+--- loop, e.g. a component that calls vim.wait, and a render that started in
+--- the middle of it would reconcile against the tree the first one has not
+--- finished, so each would mount its own copy of the new components, and the
+--- first one's copies would never unmount.
 function Reconciler:rerender()
   -- Stale rerenders (e.g. a vim.schedule'd on_change from before an unmount)
   -- are dropped once the document is no longer mounted.
   if not self.mounted then return end
-  local simplified_tree = self:reconcile(self.old_tree, self.tree)
-  self.old_tree = self.tree
-  self.document:render(simplified_tree)
+  if self.rendering then
+    self.render_again = true
+    return
+  end
 
-  self:_run_after_render_callbacks()
+  self.rendering = true
+  local ok, err = pcall(function()
+    repeat
+      self.render_again = false
+      local simplified_tree = self:reconcile(self.old_tree, self.tree)
+      self.old_tree = self.tree
+      self.document:render(simplified_tree)
+      self:_run_after_render_callbacks()
+    until not (self.render_again and self.mounted)
+  end)
+  self.rendering = false
+  if not ok then error(err, 0) end
 end
 
 --- MaxWait debounce: at most one rerender per debounce_ms while updates
@@ -2241,17 +2262,15 @@ function Morph:_revert_violation(violated)
     if win ~= -1 then pcall(vim.api.nvim_win_set_cursor, win, restore_cursor) end
   end
   vim.schedule(function()
-    -- Restore must run AFTER the revert render, which may be deferred (the
-    -- default debounce is 16ms): a deferred render re-inserts the deleted text
-    -- above the cursor, so restoring first leaves it a row low. Queueing it as
-    -- an after-render callback lands it on whichever render actually runs.
+    -- Render now rather than through the debounce, because the reverted text
+    -- and its extmarks must come back before the next redraw. An example is
+    -- an <Img /> placeholder, which disappears while its line is deleted.
     if self.reconciler then
-      table.insert(self.reconciler.after_render_callbacks, restore)
-      self.reconciler:schedule_rerender()
+      self.reconciler:rerender()
     elseif self.last_tree then
       self:render(self.last_tree)
-      restore()
     end
+    restore()
   end)
 end
 
@@ -3241,6 +3260,145 @@ function Morph.FloatingWindow(ctx)
       if ctx.props.on_buf_create then ctx.props.on_buf_create(bufnr, document) end
     end,
   }, ctx.children)
+end
+
+--------------------------------------------------------------------------------
+-- Img Component
+--------------------------------------------------------------------------------
+-- Displays an image at the buffer position the component renders at, using
+-- the vendored img.nvim placement library, which speaks the kitty graphics
+-- protocol to the terminal.
+--
+-- The component renders a placeholder rectangle of spaces carrying a generated
+-- `id`, so the place it occupies is queryable like any other element. After
+-- each render it hands that element's extmark to img.nvim, which paints the
+-- box wherever the extmark sits, so edits between renders carry the image
+-- along with its placeholder. img.nvim owns the per-window
+-- placements and the viewport tracking. When the terminal cannot display
+-- images, or the source does not resolve, the placeholder is replaced by alt
+-- text instead.
+
+local img = require 'morph.vendor.img'
+
+--- @class morph.ImgProps
+--- @field png? string PNG bytes, e.g. from vim.fn.readblob.
+--- @field rgba? { bytes: string, width: integer, height: integer } Raw RGBA
+---   pixels, four bytes each, with the image's size in pixels.
+--- @field src? string Path to a PNG file.
+--- @field width? integer Width to reserve, in screen cells. Defaults to the
+---   cells the image covers at its own pixel size.
+--- @field height? integer Height to reserve, in screen cells. Defaults like
+---   width.
+--- @field alt? string Text shown when the image cannot be displayed. Defaults
+---   to 'Could not display image'.
+--- @field reserve? boolean Whether the image reserves its own cells: a block
+---   of `height` lines of `width` spaces. Defaults to true. With false, the
+---   image is anchored where the component renders and takes up no text, so
+---   the app lays out the cells it covers, and text or other images can share
+---   its rows. The image paints over whatever text sits under it.
+--- @field zindex? integer Stacking order among images. Defaults to 0.
+--- @field hl? string Highlight for the alt text. Defaults to 'Comment'.
+
+--- @class morph.ImgState
+--- @field image? img.Image The placement owned by this component.
+--- @field available boolean Whether the terminal can display images at all.
+--- @field id string Placeholder element id (locates the anchor after render).
+--- @field err? string Why the source did not resolve.
+--- @field resized integer The VimResized autocmd that re-renders the component.
+
+--- Distinguishes each Img instance's placeholder from every other element's id.
+local img_seq = 0
+
+--- The img.nvim source the props name, or nil when they name none.
+--- @param props morph.ImgProps
+--- @return img.Source?
+local function img_source(props)
+  if props.png then return img.png(props.png) end
+  if props.rgba then return img.rgba(props.rgba.bytes, props.rgba.width, props.rgba.height) end
+  if props.src then return img.file(props.src) end
+end
+
+--- Resolve the props' current source, creating the placement on the first
+--- source that resolves and deleting it when the source is gone or unreadable.
+--- img.nvim uploads a source again only when its pixels changed, so building it
+--- on every render costs a PNG header read.
+--- @param state morph.ImgState
+--- @param props morph.ImgProps
+--- @param bufnr integer
+--- @return img.Source? source The source the placement shows, if any.
+local function img_resolve_source(state, props, bufnr)
+  local ok, source = pcall(img_source, props)
+  state.err = not ok and tostring(source) or nil
+  if not ok or not source then
+    if state.image then state.image:delete() end
+    state.image = nil
+    return
+  end
+
+  state.image = state.image or img.buffer { bufnr = bufnr }
+  return source
+end
+
+--- @param ctx morph.Ctx<morph.ImgProps, morph.ImgState>
+function Morph.Img(ctx)
+  local document = assert(ctx.document)
+  local named = vim.tbl_count { ctx.props.png, ctx.props.rgba, ctx.props.src }
+  if named > 1 then error('Morph.Img: pass only one of png, rgba and src', 0) end
+
+  if ctx.phase == 'mount' then
+    img_seq = img_seq + 1
+    ctx.state = {
+      available = img.available(),
+      id = 'morph-img-' .. tostring(img_seq),
+      -- A font size change resizes the terminal, which changes the cell size
+      -- an image's own size is measured in.
+      resized = vim.api.nvim_create_autocmd('VimResized', {
+        callback = vim.schedule_wrap(function() ctx:refresh() end),
+      }),
+    }
+  end
+  local state = assert(ctx.state)
+
+  if ctx.phase == 'unmount' then
+    vim.api.nvim_del_autocmd(state.resized)
+    if state.image then state.image:delete() end
+    state.image = nil
+    return {}
+  end
+
+  local source = state.available and img_resolve_source(state, ctx.props, document.bufnr)
+  if not source then
+    local alt = ctx.props.alt or state.err or 'Could not display image'
+    return { h('text', { hl = ctx.props.hl or 'Comment' }, alt) }
+  end
+
+  -- A size left out is the image's own, so each image pixel lands on one
+  -- screen pixel.
+  local cell_w, cell_h = img.cell_size()
+  local width = ctx.props.width or math.ceil(source.width / cell_w)
+  local height = ctx.props.height or math.ceil(source.height / cell_h)
+
+  -- Every render clears the namespace and creates the placeholder's extmark
+  -- anew, so the image takes its source and the new extmark together after
+  -- each one: an update during the render would paint at the old extmark.
+  local zindex = ctx.props.zindex or 0
+  ctx:do_after_render(function()
+    local image = state.image
+    if not image then return end
+    local element = document:get_element_by_id(state.id)
+    if not element then return end
+    image:update {
+      src = source,
+      extmark = { ns = document.ns, id = element.extmark.id },
+      width = width,
+      height = height,
+      zindex = zindex,
+    }
+  end)
+
+  local reserved = ctx.props.reserve == false and ''
+    or (string.rep(' ', width) .. '\n'):rep(height):sub(1, -2)
+  return { h('text', { readonly = true, id = state.id }, reserved) }
 end
 
 --------------------------------------------------------------------------------

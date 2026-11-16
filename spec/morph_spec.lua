@@ -2774,6 +2774,368 @@ describe('Morph', function()
   end)
 
   ------------------------------------------------------------------------------
+  -- IMG COMPONENT
+  ------------------------------------------------------------------------------
+
+  describe('Img component', function()
+    local img = require 'morph.vendor.img'
+
+    --- The smallest PNG img.nvim accepts: the signature, then an IHDR chunk for
+    --- a 1x1 image.
+    local PNG = '\137PNG\r\n\26\n\0\0\0\13IHDR\0\0\0\1\0\0\0\1'
+
+    --- The same header for an image of `width` by `height` pixels.
+    --- @param width integer
+    --- @param height integer
+    --- @return string
+    local function png_sized(width, height)
+      --- @param n integer
+      local function be32(n)
+        return string.char(
+          bit.rshift(n, 24) % 256,
+          bit.rshift(n, 16) % 256,
+          bit.rshift(n, 8) % 256,
+          n % 256
+        )
+      end
+      return '\137PNG\r\n\26\n\0\0\0\13IHDR' .. be32(width) .. be32(height)
+    end
+
+    --- Terminal cells of `cell[1]` by `cell[2]` pixels for the duration of `f`,
+    --- measured at each call, so `f` can change them.
+    --- @param cell integer[]
+    --- @param f fun()
+    local function with_cells(cell, f)
+      local measure = img.cell_size
+      --- @diagnostic disable-next-line: duplicate-set-field
+      img.cell_size = function() return cell[1], cell[2] end
+      local ok, err = pcall(f)
+      --- @diagnostic disable-next-line: duplicate-set-field
+      img.cell_size = measure
+      if not ok then error(err, 0) end
+    end
+
+    --- Headless Neovim has no terminal to answer img.nvim's graphics probe, so
+    --- the answer is stubbed for the duration of `f`.
+    --- @param available boolean
+    --- @param f fun()
+    local function with_terminal(available, f)
+      local probe = img.available
+      --- @diagnostic disable-next-line: duplicate-set-field
+      img.available = function() return available end
+      local ok, err = pcall(with_buf, {}, f)
+      --- @diagnostic disable-next-line: duplicate-set-field
+      img.available = probe
+      if not ok then error(err, 0) end
+    end
+
+    --- Before 0.12, img.nvim paints by writing to stdout as a tty, and under the
+    --- test runner stdout is a pipe, so specs that paint run only on 0.12+.
+    local it_paints = vim.fn.has 'nvim-0.12' == 1 and it or Test.pending
+
+    it_paints('reserves a block of spaces between the surrounding lines', function()
+      with_terminal(true, function()
+        local r = Morph.new(0)
+        r:mount { 'header\n', h(Morph.Img, { png = PNG, width = 3, height = 2 }), '\nfooter' }
+        assert.deep_equal(get_lines(), { 'header', '   ', '   ', 'footer' })
+        r:unmount()
+      end)
+    end)
+
+    it_paints('reserves a block for raw pixels', function()
+      with_terminal(true, function()
+        local r = Morph.new(0)
+        local rgba = { bytes = string.rep('\255', 2 * 2 * 4), width = 2, height = 2 }
+        r:mount(h(Morph.Img, { rgba = rgba, width = 3, height = 1 }))
+        assert.deep_equal(get_lines(), { '   ' })
+        r:unmount()
+      end)
+    end)
+
+    it_paints('reserves the cells the image fills at its own size', function()
+      with_terminal(true, function()
+        with_cells({ 10, 20 }, function()
+          local r = Morph.new(0)
+          r:mount(h(Morph.Img, { png = png_sized(25, 30) }))
+          assert.deep_equal(get_lines(), { '   ', '   ' })
+          r:unmount()
+        end)
+      end)
+    end)
+
+    it_paints('re-measures its own size when the terminal resizes', function()
+      with_terminal(true, function()
+        local cell = { 10, 20 }
+        with_cells(cell, function()
+          local r = Morph.new(0)
+          r:mount(h(Morph.Img, { png = png_sized(25, 30) }))
+          cell[1], cell[2] = 5, 10
+          vim.api.nvim_exec_autocmds('VimResized', {})
+          vim.wait(200, function() return #get_lines() == 3 end)
+          assert.deep_equal(get_lines(), { '     ', '     ', '     ' })
+          r:unmount()
+        end)
+      end)
+    end)
+
+    it_paints('resizes the reserved block', function()
+      with_terminal(true, function()
+        --- @type morph.Ctx<any, any>
+        local app_ctx
+        --- @param ctx morph.Ctx<{}, { w: integer }>
+        local function App(ctx)
+          if ctx.phase == 'mount' then ctx.state = { w = 4 } end
+          app_ctx = ctx
+          return h(Morph.Img, { png = PNG, width = ctx.state.w, height = 2 })
+        end
+
+        local r = Morph.new(0)
+        r:mount(h(App))
+        app_ctx:update { w = 6 }
+        assert.deep_equal(get_lines(), { '      ', '      ' })
+        r:unmount()
+      end)
+    end)
+
+    it_paints('takes up no text when it reserves no cells', function()
+      with_terminal(true, function()
+        local r = Morph.new(0)
+        r:mount { 'ab', h(Morph.Img, { png = PNG, width = 3, height = 2, reserve = false }), 'cd' }
+        assert.deep_equal(get_lines(), { 'abcd' })
+        r:unmount()
+      end)
+    end)
+
+    it('anchors each image where it renders, so two can share a row', function()
+      with_terminal(true, function()
+        local anchors = {} --- @type integer[][]
+        local created = 0
+        local buffer = img.buffer
+        --- @diagnostic disable-next-line: duplicate-set-field
+        img.buffer = function(opts)
+          created = created + 1
+          local i = created
+          return {
+            update = function(_, o)
+              if not o.extmark then return end
+              anchors[i] =
+                vim.api.nvim_buf_get_extmark_by_id(opts.bufnr, o.extmark.ns, o.extmark.id, {})
+            end,
+            delete = function() end,
+          }
+        end
+        local ok, err = pcall(function()
+          local r = Morph.new(0)
+          r:mount {
+            'ab',
+            h(Morph.Img, { png = PNG, width = 3, height = 2, reserve = false }),
+            '    ',
+            h(Morph.Img, { png = PNG, width = 3, height = 2, reserve = false }),
+            '\n',
+          }
+          r:unmount()
+        end)
+        --- @diagnostic disable-next-line: duplicate-set-field
+        img.buffer = buffer
+        if not ok then error(err, 0) end
+        assert.deep_equal(anchors, { { 0, 2 }, { 0, 6 } })
+      end)
+    end)
+
+    it('rejects more than one source', function()
+      with_terminal(true, function()
+        local r = Morph.new(0)
+        assert.raises(
+          function() r:mount(h(Morph.Img, { png = PNG, src = 'x.png', width = 4, height = 2 })) end,
+          'Morph.Img: pass only one of png, rgba and src'
+        )
+      end)
+    end)
+
+    it('renders the default alt text when the terminal is unsupported', function()
+      with_terminal(false, function()
+        local r = Morph.new(0)
+        r:mount(h(Morph.Img, { png = PNG, width = 4, height = 2 }))
+        assert.deep_equal(get_lines(), { 'Could not display image' })
+        r:unmount()
+      end)
+    end)
+
+    it('honours the alt prop when the terminal is unsupported', function()
+      with_terminal(false, function()
+        local r = Morph.new(0)
+        r:mount(h(Morph.Img, { png = PNG, width = 4, height = 2, alt = 'no pic' }))
+        assert.deep_equal(get_lines(), { 'no pic' })
+        r:unmount()
+      end)
+    end)
+
+    it_paints('replaces the placeholder with the error when the source cannot be read', function()
+      local path = vim.fn.tempname() .. '.png'
+      local f = assert(io.open(path, 'wb'))
+      f:write(PNG)
+      f:close()
+      with_terminal(true, function()
+        --- @type morph.Ctx<any, any>
+        local app_ctx
+        --- @param ctx morph.Ctx<{}, { src: string }>
+        local function App(ctx)
+          if ctx.phase == 'mount' then ctx.state = { src = path } end
+          app_ctx = ctx
+          return h(Morph.Img, { src = ctx.state.src, width = 4, height = 2 })
+        end
+
+        local r = Morph.new(0)
+        r:mount(h(App))
+        assert.deep_equal(get_lines(), { '    ', '    ' })
+
+        app_ctx:update { src = path .. '.missing' }
+        assert.contains(get_lines()[1], 'cannot read')
+        r:unmount()
+      end)
+      vim.fn.delete(path)
+    end)
+
+    it_paints('uploads a file again only after it is rewritten', function()
+      local path = vim.fn.tempname() .. '.png'
+      --- @param bytes string
+      local function write(bytes)
+        local f = assert(io.open(path, 'wb'))
+        f:write(bytes)
+        f:close()
+      end
+      write(PNG)
+      local uploads, send = 0, vim.api.nvim_ui_send
+      vim.api.nvim_ui_send = function(s)
+        for _ in s:gmatch '\027_G[^;\027]*a=t[,;\027]' do
+          uploads = uploads + 1
+        end
+      end
+      local ok, err = pcall(with_terminal, true, function()
+        --- @type morph.Ctx<any, any>
+        local app_ctx
+        local function App(ctx)
+          app_ctx = ctx
+          return h(Morph.Img, { src = path, width = 4, height = 2 })
+        end
+
+        local r = Morph.new(0)
+        r:mount(h(App))
+        app_ctx:refresh()
+        assert.equal(uploads, 1)
+
+        write(PNG .. 'rewritten')
+        app_ctx:refresh()
+        assert.equal(uploads, 2)
+        r:unmount()
+      end)
+      vim.api.nvim_ui_send = send
+      vim.fn.delete(path)
+      if not ok then error(err, 0) end
+    end)
+
+    it('prefers the alt prop over the error when the source cannot be read', function()
+      with_terminal(true, function()
+        local r = Morph.new(0)
+        local missing = vim.fn.tempname() .. '.png'
+        r:mount(h(Morph.Img, { src = missing, width = 4, height = 2, alt = 'no pic' }))
+        assert.deep_equal(get_lines(), { 'no pic' })
+        r:unmount()
+      end)
+    end)
+
+    it_paints(
+      'renders alt text while the source is absent, and the block when it returns',
+      function()
+        with_terminal(true, function()
+          --- @type morph.Ctx<any, any>
+          local app_ctx
+          --- @param ctx morph.Ctx<{}, { png: string? }>
+          local function App(ctx)
+            if ctx.phase == 'mount' then ctx.state = { png = PNG } end
+            app_ctx = ctx
+            return h(Morph.Img, { png = ctx.state.png, width = 4, height = 2 })
+          end
+
+          local r = Morph.new(0)
+          r:mount(h(App))
+
+          app_ctx:update { png = nil }
+          assert.deep_equal(get_lines(), { 'Could not display image' })
+
+          app_ctx:update { png = PNG }
+          assert.deep_equal(get_lines(), { '    ', '    ' })
+          r:unmount()
+        end)
+      end
+    )
+  end)
+
+  ------------------------------------------------------------------------------
+  -- RENDERS THAT RUN THE EVENT LOOP
+  ------------------------------------------------------------------------------
+
+  describe('a render that runs the event loop', function()
+    it('finishes before the render a component triggers in the meantime', function()
+      with_buf({}, function()
+        local mounts, live = 0, 0
+        --- @type morph.Ctx<any, any>
+        local app_ctx
+        local function Child(ctx)
+          if ctx.phase == 'mount' then
+            mounts, live = mounts + 1, live + 1
+            -- An example of this is img.available(), which waits for the
+            -- terminal's reply with vim.wait.
+            if mounts == 1 then
+              vim.schedule(function() app_ctx:refresh() end)
+              vim.wait(20)
+            end
+          end
+          if ctx.phase == 'unmount' then live = live - 1 end
+          return 'child'
+        end
+        --- @param ctx morph.Ctx<{}, { show: boolean }>
+        local function App(ctx)
+          app_ctx = ctx
+          if ctx.phase == 'mount' then ctx.state = { show = false } end
+          return ctx.state.show and h(Child) or 'none'
+        end
+
+        local r = Morph.new()
+        r:mount(h(App))
+        app_ctx:update { show = true }
+        vim.wait(50)
+
+        assert.equal(get_text(), 'child')
+        assert.equal(live, 1, 'every mounted child is in the tree')
+        r:unmount()
+        assert.equal(live, 0)
+      end)
+    end)
+
+    it('renders again after a render throws', function()
+      with_buf({}, function()
+        --- @type morph.Ctx<any, any>
+        local app_ctx
+        --- @param ctx morph.Ctx<{}, { text: string }>
+        local function App(ctx)
+          app_ctx = ctx
+          if ctx.phase == 'mount' then ctx.state = { text = 'one' } end
+          if ctx.state.text == 'boom' then error 'boom' end
+          return ctx.state.text
+        end
+
+        local r = Morph.new()
+        r:mount(h(App))
+        assert.ok(not pcall(app_ctx.update, app_ctx, { text = 'boom' }))
+        app_ctx:update { text = 'two' }
+        assert.equal(get_text(), 'two')
+        r:unmount()
+      end)
+    end)
+  end)
+
+  ------------------------------------------------------------------------------
   -- DEBOUNCED RENDERING
   ------------------------------------------------------------------------------
 

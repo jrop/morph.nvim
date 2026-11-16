@@ -12,8 +12,7 @@
   },
   "workspace": {
     "library": [
-      "$VIMRUNTIME",
-      "library/vim-iter"
+      "$VIMRUNTIME"
     ]
   }
 }

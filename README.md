@@ -234,10 +234,45 @@ end
 
 ### If you are a _Plugin Author_
 
-Neovim does not have a good answer for automatic management of plugin dependencies. As such, it is recommended that library authors vendor morph.nvim within their plugin. **morph.nvim** is implemented in a single file, so this should be relatively painless. Furthermore, `lua/morph.lua` versions are published into artifact tags `artifact-vX.Y.Z` as `init.lua` so that plugin authors can add morph as a submodule to their plugin.
+Neovim has no package manager for the libraries a plugin depends on, so a
+plugin that uses morph.nvim should carry its own copy. The recommended way to
+do that is [nvelope](https://github.com/jrop/nvelope.nvim), which vendors
+morph, and the libraries morph itself vendors, into your plugin and pins them
+in a lock file. An example of this is a plugin named `my_plugin`:
+
+```sh
+nvl install jrop/morph.nvim morph
+```
+
+This writes `lua/my_plugin/vendor/morph.lua`, records the release in
+`nvelope.json` and `nvelope.lock.json`, and vendors morph's own dependencies,
+such as img.nvim, beside it. Your plugin then requires its own copy:
+
+```lua
+local Morph = require('my_plugin.vendor.morph')
+```
+
+Only you, the plugin's developer, run `nvl`. The vendored files are ordinary
+Lua that you commit with your plugin, so the people who install it need
+neither nvelope nor morph.nvim. The copy lives under your plugin's name, so it
+never conflicts with a morph.nvim the user installed.
+
+`nvl update morph` moves the copy to a newer release, and `nvl install`
+restores `vendor/` from the lock. See nvelope's
+[README](https://github.com/jrop/nvelope.nvim#install) to install `nvl`.
 
 <details>
-<summary>Example git submodule setup</summary>
+<summary>Without nvelope: artifact tags and a git submodule</summary>
+
+morph's source is `lua/morph.lua` plus the libraries it vendors under
+`lua/morph/vendor/`. Each release is also published as an artifact tag,
+`artifact-vX.Y.Z`, whose only file is `init.lua`: morph and those libraries
+bundled into one file. So a plugin can add morph as a git submodule.
+
+> [!WARNING]
+> Artifact tags will be published for a limited time only. morph.nvim is
+> moving to nvelope as its only supported way to vendor morph, so a plugin
+> that uses a submodule today should plan to switch to `nvl install`.
 
 ```bash
 # In your plugin repository
@@ -254,12 +289,6 @@ Then in your plugin code:
 ```lua
 local Morph = require('my_plugin.morph')
 ```
-
-This approach allows plugin authors to:
-- Pin to specific versions of morph.nvim
-- Get updates by pulling/committing new **morph.nvim** versions (i.e., the usual git submodule way)
-- Keep the dependency explicit and version-controlled
-- Avoid namespace conflicts with user-installed plugins
 
 </details>
 
@@ -291,6 +320,50 @@ use({ 'jrop/morph.nvim' })
 ```
 
 </details>
+
+### Image support
+
+`Morph.Img` delegates drawing to [img.nvim](https://github.com/jrop/img.nvim),
+which speaks the kitty graphics protocol to the terminal directly. morph
+vendors img.nvim, so the component needs no extra plugin and works on every
+Neovim version morph supports. The image comes from exactly one of three props:
+`png` takes PNG bytes, `rgba` takes raw pixels as
+`{ bytes = …, width = …, height = … }` with the size in pixels, and `src` takes
+the path of a PNG file. A file rewritten at the same path shows its new pixels
+on the next render.
+
+`width` and `height` are in screen cells. When they are left out, the image
+takes the cells it covers at its own pixel size, so each image pixel lands on
+one screen pixel. An example of this is a 300x160 canvas on 10x20-pixel cells,
+which reserves 30x8 cells. A font size change resizes the terminal, so the
+component measures the cells again and re-renders.
+
+The component reserves its cells by default: it renders `height` lines of
+`width` spaces, so nothing else can share those rows. With `reserve = false`,
+it renders no text and anchors the image's top-left cell where it renders, so
+the app lays out the cells the image covers, and text or other images can sit
+beside it. An example of this is two cards side by side on one row:
+
+```lua
+{
+  h(Morph.Img, { src = 'a.png', width = 24, height = 7, reserve = false }),
+  string.rep(' ', 26),
+  h(Morph.Img, { src = 'b.png', width = 24, height = 7, reserve = false }),
+  string.rep('\n', 7),
+  'a.png', string.rep(' ', 21), 'b.png',
+}
+```
+
+The image paints over any text under it. Cells past the end of a line are
+already blank on screen, so the lines below the anchor only need to exist.
+When the terminal cannot show images, the alt text appears at the anchor.
+
+The terminal must support the kitty graphics protocol. Inside tmux, img.nvim
+turns on `allow-passthrough` for Neovim's pane, so the images reach the outer
+terminal. On Neovim 0.12 and later, outside tmux, img.nvim asks the terminal
+whether it supports the protocol, and the component renders its alt text when
+the answer is no. Before 0.12, and inside tmux, the terminal's answer cannot
+reach Neovim, so img.nvim assumes the terminal supports it.
 
 ## Hyperscript Syntax
 

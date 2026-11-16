@@ -423,39 +423,19 @@ describe('readonly regions', function()
     assert.deep_equal(result.cursor, { 1, 3 })
   end)
 
-  -- A revert re-renders the tree, and that render can be deferred (the
-  -- production default debounce is 16ms). The cursor restore must therefore be
-  -- applied AFTER the deferred render, because the render re-inserts the
-  -- deleted line ABOVE the cursor and shifts it down one row. Restoring
-  -- before the render (the bug) left the cursor one line below where the
-  -- rejected `dd` found it.
-  it('restores the cursor after a reverted line delete under a debounced render', function()
+  it('reverts a violation without waiting for the debounce window', function()
     nv:run(function()
       local util = dofile 'spec/util.lua'
       local Morph = require 'morph'
       local h = Morph.h
       _G.m = Morph.new(util.scratch_buf { focus = true }, { readonly = true })
-      _G.m:mount(
-        h('text', { id = 'root', readonly = true }, {
-          h('text', { id = 'ro', readonly = true }, 'LOCKED\n'),
-          h('text', {
-            id = 'hole',
-            readonly = false,
-            on_change = util.create_event_recorder 'hole',
-          }, 'editable\n'),
-          h('text', { id = 'ro2', readonly = true }, 'more'),
-        }),
-        { debounce_ms = 16 }
-      )
-      util.drain(50)
-      vim.api.nvim_win_set_cursor(0, { 1, 3 }) -- inside the locked span
+      _G.m:mount(h('text', {}, 'LOCKED\nmore'), { debounce_ms = 5000 })
+      vim.api.nvim_win_set_cursor(0, { 1, 3 })
     end)
 
     nv:input 'dd'
-    -- Wait past the debounce window so the deferred revert render lands.
-    nv:request('nvim_exec_lua', 'vim.wait(select(1, ...))', { 300 })
-    local result = util.settled(nv, { ms = 50, cursor = true })
-    assert.deep_equal(result.text, 'LOCKED\neditable\nmore')
+    local result = util.settled(nv, { ms = 200, cursor = true })
+    assert.deep_equal(result.text, 'LOCKED\nmore')
     assert.deep_equal(result.cursor, { 1, 3 })
   end)
 

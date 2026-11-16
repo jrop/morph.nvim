@@ -28,10 +28,19 @@ mise exec -- nvim --clean -l lua/morph/vendor/test.lua spec/on_change_spec.lua
 mise exec -- nvim --clean -l lua/morph/vendor/test.lua --filter 'region-aware undo'
 ```
 
+## Vendored Dependencies
+
+`lua/morph/vendor/` belongs to nvelope: every file in it is generated from
+`nvelope.json` and pinned by `nvelope.lock.json`, so change a pin and run
+`nvl install` rather than editing a file there. `lua/morph/vendor/img.lua` is
+img.nvim, a runtime dependency: `Morph.Img` draws through it, so it ships in
+every release and in the bundled artifact. test.nvim (below) is a dev
+dependency, so no release or artifact includes it.
+
 ## Test Framework
 
 `lua/morph/vendor/test.lua` is test.nvim (spec API, assertions, child-nvim RPC
-harness, runner, and coverage), vendored by `nvl` from
+harness, runner, and coverage), vendored by nvelope from
 `nvelope.json`. The file is generated and stylua-ignored, so change the pin
 and run `nvl install` rather than editing it.
 
