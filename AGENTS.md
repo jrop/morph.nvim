@@ -31,9 +31,9 @@ mise exec -- nvim --clean -l lua/morph/vendor/test.lua --filter 'region-aware un
 ## Test Framework
 
 `lua/morph/vendor/test.lua` is test.nvim (spec API, assertions, child-nvim RPC
-harness, runner, and coverage), vendored by `nvim-bundle` from
-`nvim-bundle.json`. The file is generated and stylua-ignored, so change the pin
-and run `nvim-bundle install` rather than editing it.
+harness, runner, and coverage), vendored by `nvl` from
+`nvelope.json`. The file is generated and stylua-ignored, so change the pin
+and run `nvl install` rather than editing it.
 
 Specs import the spec API from it, i.e., `describe`, `it`, the hooks, and
 `assert` are file locals, not busted globals. Two consequences follow:
