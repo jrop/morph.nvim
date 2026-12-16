@@ -1,4 +1,4 @@
-local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __path = vim.uv.fs_realpath(debug.getinfo(1, 'S').source:sub(2)) local __main = __path ~= nil and arg ~= nil and arg[0] ~= nil and vim.uv.fs_realpath(arg[0]) == __path local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __main then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then vim.opt.rtp:prepend '.' end local value = body(__main and arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@70fb829eedc2e110f07541b593f91e1909faead0:img/kitty.lua", function(arg, ...) --- The kitty graphics protocol: the messages img sends and the one path they take
+local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __path = vim.uv.fs_realpath(debug.getinfo(1, 'S').source:sub(2)) local __main = __path ~= nil and arg ~= nil and arg[0] ~= nil and vim.uv.fs_realpath(arg[0]) == __path local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __main then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then vim.opt.rtp:prepend '.' end local value = body(__main and arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@447a6baee20305cf001caee5a50f86918a81d12c:img/kitty.lua", function(arg, ...) --- The kitty graphics protocol: the messages img sends and the one path they take
 --- to the terminal.
 ---
 --- The terminal keeps an uploaded image under an id until it is deleted, and a
@@ -220,6 +220,11 @@ M._reads_files = nil
 --- @type boolean?
 M._supported = nil
 
+--- Whether the terminal's answer to the feature query named Unicode
+--- placeholders, once asked.
+--- @type boolean?
+M._placeholders = nil
+
 --- Whether the terminal runs on this machine, i.e. not over SSH, where it
 --- cannot see our files.
 --- @return boolean
@@ -285,6 +290,17 @@ function M.put(id, placement, slot, zindex)
   write(('\0277\027[%d;%dH%s\0278'):format(row, col, apc(control)))
 end
 
+--- Show an image wherever Unicode placeholder cells name its id, fitted to a box
+--- of `cols` by `rows` cells. Placing again under the same placement id replaces
+--- it.
+--- @param id integer
+--- @param placement integer
+--- @param cols integer
+--- @param rows integer
+function M.place_virtual(id, placement, cols, rows)
+  write(apc { a = 'p', U = 1, i = id, p = placement, c = cols, r = rows, q = 2 })
+end
+
 --- Remove one placement and keep the image for later puts.
 --- @param id integer
 --- @param placement integer
@@ -296,8 +312,9 @@ end
 --- @param id integer
 function M.delete(id) write(apc { a = 'd', d = 'I', i = id, q = 2 }) end
 
---- Whether the terminal answers the graphics query with OK, and, as
---- `_reads_files`, whether it also reads pixels from a file. The first call
+--- Whether the terminal answers the graphics query with OK. As `_reads_files`,
+--- also whether it reads pixels from a file, and as `_placeholders`, whether it
+--- shows Unicode placeholders. The first call
 --- blocks until the reply arrives or a second passes, since a terminal
 --- without the protocol never replies, and later calls reuse its answer.
 ---
@@ -310,13 +327,15 @@ function M.supported()
     return M._supported --[[@as boolean]]
   end
 
-  local file_id, bytes_id = M.new_id(), M.new_id()
+  local file_id, feature_id, bytes_id = M.new_id(), M.new_id(), M.new_id()
   local replies = {} --- @type table<number, string>
+  local feature_keys = ''
   local autocmd = vim.api.nvim_create_autocmd('TermResponse', {
     callback = function(ev)
       -- Neovim strips the reply's closing ESC \, so the status runs to the end.
       local keys, reply = ev.data.sequence:match '^\027_G([^;]*);([^\027]*)'
       local id = keys and tonumber(keys:match 'i=(%d+)')
+      if id == feature_id then feature_keys = keys end
       if id ~= file_id and id ~= bytes_id then return end
       replies[id] = reply
       return id == bytes_id
@@ -325,15 +344,79 @@ function M.supported()
   -- The protocol's own probe: a one-pixel RGB upload that is checked, not
   -- stored, once through a file and once as base64. A terminal answers in
   -- order, so a file query still unanswered when the base64 one is answered
-  -- never will be, and waiting for the second is enough.
+  -- never will be, and waiting for the second is enough. The feature query
+  -- between them is answered with U=1 only by a terminal that shows Unicode
+  -- placeholders and says so (kitty 0.50 and later).
   local through_file = vim.base64.encode(temp_file '\0\0\0')
   write(apc({ a = 'q', i = file_id, s = 1, v = 1, f = 24, t = 't' }, through_file))
+  write(apc { a = 'q', i = feature_id, e = 'T', U = 1 })
   write(apc({ a = 'q', i = bytes_id, s = 1, v = 1, f = 24, t = 'd' }, 'AAAA'))
   vim.wait(1000, function() return replies[bytes_id] ~= nil end, 10)
   pcall(vim.api.nvim_del_autocmd, autocmd)
   M._reads_files = replies[file_id] == 'OK'
   M._supported = replies[bytes_id] == 'OK'
+  M._placeholders = M._supported and vim.list_contains(vim.split(feature_keys, ','), 'U=1')
   return M._supported
+end
+
+--------------------------------------------------------------------------------
+-- Unicode placeholders
+--------------------------------------------------------------------------------
+
+--- Kitty's row and column diacritics, from `rowcolumn-diacritics.txt`: the nth
+--- code point encodes the number n - 1. No rule derives them, so the protocol
+--- fixes the list, and its length bounds a virtual image to 297 cells a side.
+local DIACRITICS = vim.tbl_map(
+  function(code) return vim.fn.nr2char(assert(tonumber(code, 16))) end,
+  vim.split(
+    vim.trim [[
+0305 030D 030E 0310 0312 033D 033E 033F 0346 034A 034B 034C 0350 0351 0352 0357 035B
+0363 0364 0365 0366 0367 0368 0369 036A 036B 036C 036D 036E 036F 0483 0484 0485 0486
+0487 0592 0593 0594 0595 0597 0598 0599 059C 059D 059E 059F 05A0 05A1 05A8 05A9 05AB
+05AC 05AF 05C4 0610 0611 0612 0613 0614 0615 0616 0617 0657 0658 0659 065A 065B 065D
+065E 06D6 06D7 06D8 06D9 06DA 06DB 06DC 06DF 06E0 06E1 06E2 06E4 06E7 06E8 06EB 06EC
+0730 0732 0733 0735 0736 073A 073D 073F 0740 0741 0743 0745 0747 0749 074A 07EB 07EC
+07ED 07EE 07EF 07F0 07F1 07F3 0816 0817 0818 0819 081B 081C 081D 081E 081F 0820 0821
+0822 0823 0825 0826 0827 0829 082A 082B 082C 082D 0951 0953 0954 0F82 0F83 0F86 0F87
+135D 135E 135F 17DD 193A 1A17 1A75 1A76 1A77 1A78 1A79 1A7A 1A7B 1A7C 1B6B 1B6D 1B6E
+1B6F 1B70 1B71 1B72 1B73 1CD0 1CD1 1CD2 1CDA 1CDB 1CE0 1DC0 1DC1 1DC3 1DC4 1DC5 1DC6
+1DC7 1DC8 1DC9 1DCB 1DCC 1DD1 1DD2 1DD3 1DD4 1DD5 1DD6 1DD7 1DD8 1DD9 1DDA 1DDB 1DDC
+1DDD 1DDE 1DDF 1DE0 1DE1 1DE2 1DE3 1DE4 1DE5 1DE6 1DFE 20D0 20D1 20D4 20D5 20D6 20D7
+20DB 20DC 20E1 20E7 20E9 20F0 2CEF 2CF0 2CF1 2DE0 2DE1 2DE2 2DE3 2DE4 2DE5 2DE6 2DE7
+2DE8 2DE9 2DEA 2DEB 2DEC 2DED 2DEE 2DEF 2DF0 2DF1 2DF2 2DF3 2DF4 2DF5 2DF6 2DF7 2DF8
+2DF9 2DFA 2DFB 2DFC 2DFD 2DFE 2DFF A66F A67C A67D A6F0 A6F1 A8E0 A8E1 A8E2 A8E3 A8E4
+A8E5 A8E6 A8E7 A8E8 A8E9 A8EA A8EB A8EC A8ED A8EE A8EF A8F0 A8F1 AAB0 AAB2 AAB3 AAB7
+AAB8 AABE AABF AAC1 FE20 FE21 FE22 FE23 FE24 FE25 FE26 10A0F 10A38 1D185 1D186 1D187
+1D188 1D189 1D1AA 1D1AB 1D1AC 1D1AD 1D242 1D243 1D244
+]],
+    '%s+'
+  )
+) --[[@as string[] ]]
+
+local PLACEHOLDER = vim.fn.nr2char(0x10EEEE) --[[@as string]]
+
+--- The most cells a virtual image spans in either direction.
+M.VIRTUAL_MAX = #DIACRITICS
+
+--- The text that shows image `id` in a box of `cols` by `rows` cells: one
+--- string per row. Each cell is the placeholder followed by its row, its column,
+--- and the id's high byte as diacritics; the cell's foreground color carries
+--- the id's low 24 bits.
+--- @param id integer
+--- @param cols integer
+--- @param rows integer
+--- @return string[]
+function M.placeholder_lines(id, cols, rows)
+  local high = DIACRITICS[math.floor(id / 2 ^ 24) + 1]
+  local lines = {}
+  for row = 1, rows do
+    local cells = {}
+    for col = 1, cols do
+      cells[col] = PLACEHOLDER .. DIACRITICS[row] .. DIACRITICS[col] .. high
+    end
+    lines[row] = table.concat(cells)
+  end
+  return lines
 end
 
 return M

@@ -2819,13 +2819,20 @@ describe('Morph', function()
     --- the answer is stubbed for the duration of `f`.
     --- @param available boolean
     --- @param f fun()
-    local function with_terminal(available, f)
-      local probe = img.available
+    --- @param opts? { placeholders?: boolean }
+    local function with_terminal(available, f, opts)
+      opts = opts or {}
+      local probe_available = img.available
+      local probe_placeholders = img.placeholders
       --- @diagnostic disable-next-line: duplicate-set-field
       img.available = function() return available end
+      --- @diagnostic disable-next-line: duplicate-set-field
+      img.placeholders = function() return opts.placeholders == true end
       local ok, err = pcall(with_buf, {}, f)
       --- @diagnostic disable-next-line: duplicate-set-field
-      img.available = probe
+      img.available = probe_available
+      --- @diagnostic disable-next-line: duplicate-set-field
+      img.placeholders = probe_placeholders
       if not ok then error(err, 0) end
     end
 
@@ -3069,6 +3076,181 @@ describe('Morph', function()
         end)
       end
     )
+
+    local FAKE_FG = 42
+    local FAKE_NEXT_FG = FAKE_FG + 1
+
+    --- @param cols integer
+    --- @param rows integer
+    --- @return string[]
+    local function fake_placeholder_lines(cols, rows)
+      local lines = {}
+      for row = 1, rows do
+        lines[row] = tostring(row - 1):rep(cols)
+      end
+      return lines
+    end
+
+    --- @param f fun(fake: { created: integer, deleted: integer, opts?: img.VirtualOpts, updates: table[] })
+    local function with_virtual(f)
+      local fake = { created = 0, deleted = 0, updates = {} }
+      local termguicolors, virtual = vim.o.termguicolors, img.virtual
+      vim.o.termguicolors = true
+      --- @diagnostic disable-next-line: duplicate-set-field
+      img.virtual = function(o)
+        fake.created = fake.created + 1
+        fake.opts = o
+        local cols, rows = o.cols, o.rows
+        return {
+          fg = FAKE_FG,
+          update = function(self, u)
+            fake.updates[#fake.updates + 1] = u
+            if u.src and u.src.bytes ~= o.src.bytes then self.fg = FAKE_NEXT_FG end
+            cols, rows = u.cols or cols, u.rows or rows
+          end,
+          lines = function() return fake_placeholder_lines(cols, rows) end,
+          delete = function() fake.deleted = fake.deleted + 1 end,
+        }
+      end
+      local ok, err = pcall(with_terminal, true, function() f(fake) end, { placeholders = true })
+      --- @diagnostic disable-next-line: duplicate-set-field
+      img.virtual = virtual
+      vim.o.termguicolors = termguicolors
+      if not ok then error(err, 0) end
+    end
+
+    --- @return { row: integer, col: integer, text: string, hl: string }[]
+    local function overlays()
+      local found = {}
+      for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { details = true })) do
+        local details = mark[4]
+        if details.virt_text and details.virt_text_pos == 'overlay' then
+          local chunk = details.virt_text[1]
+          found[#found + 1] = { row = mark[2], col = mark[3], text = chunk[1], hl = chunk[2] }
+        end
+      end
+      return found
+    end
+
+    it('prefers a virtual image when the terminal shows placeholders', function()
+      local buffer = img.buffer
+      --- @diagnostic disable-next-line: duplicate-set-field
+      img.buffer = function() error 'expected a virtual image' end
+      local ok, err = pcall(with_virtual, function(fake)
+        local r = Morph.new(0)
+        r:mount(h(Morph.Img, { png = PNG, width = 2, height = 2 }))
+        assert.deep_equal(get_lines(), { '  ', '  ' })
+        r:unmount()
+        assert.deep_equal(
+          { fake.created, fake.deleted, fake.opts.cols, fake.opts.rows },
+          { 1, 1, 2, 2 }
+        )
+      end)
+      --- @diagnostic disable-next-line: duplicate-set-field
+      img.buffer = buffer
+      if not ok then error(err, 0) end
+    end)
+
+    it("overlays the image's placeholder lines on its cells, in its color", function()
+      with_virtual(function()
+        local r = Morph.new(0)
+        r:mount(h(Morph.Img, { png = PNG, width = 2, height = 2 }))
+        local found = overlays()
+        local hl = found[1].hl
+        assert.deep_equal(found, {
+          { row = 0, col = 0, text = '00', hl = hl },
+          { row = 1, col = 0, text = '11', hl = hl },
+        })
+        assert.equal(vim.api.nvim_get_hl(0, { name = hl }).fg, FAKE_FG)
+        r:unmount()
+      end)
+    end)
+
+    it('keeps the placeholder color through a colorscheme change', function()
+      with_virtual(function()
+        local r = Morph.new(0)
+        r:mount(h(Morph.Img, { png = PNG, width = 2, height = 2 }))
+        local hl = overlays()[1].hl
+        vim.cmd.colorscheme 'default'
+        vim.wait(100, function() return vim.api.nvim_get_hl(0, { name = hl }).fg == FAKE_FG end)
+        assert.equal(vim.api.nvim_get_hl(0, { name = hl }).fg, FAKE_FG)
+        r:unmount()
+      end)
+    end)
+
+    it('lays virtual placeholders over cells the app lays out when it reserves none', function()
+      with_virtual(function()
+        local r = Morph.new(0)
+        r:mount {
+          'ab',
+          h(Morph.Img, { png = PNG, width = 2, height = 2, reserve = false }),
+          'cd\nx',
+        }
+        assert.deep_equal(get_lines(), { 'abcd', 'x' })
+        local found = overlays()
+        local hl = found[1].hl
+        assert.deep_equal(found, {
+          { row = 0, col = 2, text = '00', hl = hl },
+          { row = 1, col = 1, text = ' 11', hl = hl },
+        })
+        r:unmount()
+      end)
+    end)
+
+    it('falls back to a buffer image without true color', function()
+      local buffer = img.buffer
+      local buffer_calls = 0
+      --- @diagnostic disable-next-line: duplicate-set-field
+      img.buffer = function()
+        buffer_calls = buffer_calls + 1
+        return { update = function() end, delete = function() end }
+      end
+      local ok, err = pcall(with_virtual, function(fake)
+        vim.o.termguicolors = false
+        local r = Morph.new(0)
+        r:mount(h(Morph.Img, { png = PNG, width = 2, height = 2 }))
+        assert.deep_equal(get_lines(), { '  ', '  ' })
+        r:unmount()
+        assert.deep_equal({ fake.created, buffer_calls }, { 0, 1 })
+      end)
+      --- @diagnostic disable-next-line: duplicate-set-field
+      img.buffer = buffer
+      if not ok then error(err, 0) end
+    end)
+
+    it('hands a new source to the same virtual image', function()
+      with_virtual(function(fake)
+        --- @type morph.Ctx<any, any>
+        local app_ctx
+        --- @param ctx morph.Ctx<{}, { png: string }>
+        local function App(ctx)
+          if ctx.phase == 'mount' then ctx.state = { png = PNG } end
+          app_ctx = ctx
+          return h(Morph.Img, { png = ctx.state.png, width = 2, height = 2 })
+        end
+
+        local r = Morph.new(0)
+        r:mount(h(App))
+        local next_png = PNG .. 'chain'
+        app_ctx:update { png = next_png }
+        assert.equal(fake.created, 1)
+        assert.equal(fake.updates[#fake.updates].src.bytes, next_png)
+        local hl = overlays()[1].hl
+        assert.equal(vim.api.nvim_get_hl(0, { name = hl }).fg, FAKE_NEXT_FG)
+        r:unmount()
+      end)
+    end)
+
+    it('removes virtual placeholder marks and highlight when unmounted', function()
+      with_virtual(function()
+        local r = Morph.new(0)
+        r:mount(h(Morph.Img, { png = PNG, width = 2, height = 2 }))
+        local hl = overlays()[1].hl
+        r:unmount()
+        assert.deep_equal(overlays(), {})
+        assert.deep_equal(vim.api.nvim_get_hl(0, { name = hl }), vim.empty_dict())
+      end)
+    end)
   end)
 
   ------------------------------------------------------------------------------

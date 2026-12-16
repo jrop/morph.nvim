@@ -124,10 +124,10 @@
 --- @class morph.Element : morph.Tag
 --- @field extmark morph.Extmark
 
---- @alias morph.Node nil | boolean | string | number | morph.Tag
---- One level of array nesting is allowed, so a subtree can be spliced in as a
---- single child (e.g. `{ 'label: ', ctx.children }`).
---- @alias morph.Tree morph.Node | (morph.Node | morph.Node[])[]
+--- A tree node is any renderable value. Arrays are nodes too: rendering,
+--- reconciliation, and unmounting recurse through arbitrarily nested arrays.
+--- @alias morph.Node nil | boolean | string | number | morph.Tag | morph.Tree[]
+--- @alias morph.Tree morph.Node
 --- @alias morph.Component<TProps, TState> fun(ctx: morph.Ctx<TProps, TState>): morph.Tree
 
 --- One changed tag: its live extmark and the tag's new (live or recovered)
@@ -802,17 +802,18 @@ function Reconciler:_unmount_tree(old_tree)
   local node_type = tree_kind(old_tree)
 
   if node_type == 'array' then
-    local arr = old_tree --[[@as morph.Node[] ]]
-    for i = 1, table.maxn(arr) do
-      local child = arr[i]
+    --- @cast old_tree morph.Node[]
+    for i = 1, table.maxn(old_tree) do
+      local child = old_tree[i]
       if child ~= nil then self:_unmount_tree(child) end
     end
   elseif node_type == 'tag' then
+    --- @cast old_tree morph.Tag
     -- Tag children can be any tree type, so recurse with _unmount_tree
-    --- @diagnostic disable-next-line: need-check-nil
-    self:_unmount_tree((old_tree --[[@as morph.Tag]]).children)
+    self:_unmount_tree(old_tree.children)
   elseif node_type == 'component' then
-    local tag = old_tree --[[@as morph.Tag]]
+    --- @cast old_tree morph.Tag
+    local tag = old_tree
     local Component = tag.name --[[@as morph.Component<any, any>]]
 
     -- Skip if already unmounted (a prior unmount error can leave old_tree stale).
@@ -853,31 +854,38 @@ function Reconciler:reconcile(old_tree, new_tree)
   end
 
   if new_type == 'array' then
-    local old_array = (old_type == 'array') and old_tree --[[@as morph.Node[]?]] or nil
-    --- @diagnostic disable-next-line: need-check-nil
-    return self:reconcile_array(old_array, new_tree --[[@as morph.Node[] ]])
+    --- @cast new_tree morph.Node[]
+    local old_array = nil
+    if old_type == 'array' then
+      --- @cast old_tree morph.Node[]
+      old_array = old_tree
+    end
+    return self:reconcile_array(old_array, new_tree)
   end
 
   if new_type == 'tag' then
-    local new_tag = new_tree --[[@as morph.Tag]]
-    local old_children = (old_type == new_type) and (old_tree --[[@as morph.Tag]]).children or nil
-    --- @diagnostic disable-next-line: need-check-nil
+    --- @cast new_tree morph.Tag
+    local old_children = nil
+    local stamp = nil
+    if old_type == 'tag' then
+      --- @cast old_tree morph.Tag
+      old_children = old_tree.children
+      stamp = old_tree.stamp
+    end
     local rendered =
-      h(new_tag.name, new_tag.attributes, self:reconcile(old_children, new_tag.children))
+      h(new_tree.name, new_tree.attributes, self:reconcile(old_children, new_tree.children))
     -- Identity is a value: a hex id minted on mount and copied along matches.
     -- It lives on the app-side node (the graph the next diff sees); the
     -- wrapper mirrors it for the probe.
-    local stamp = (old_type == 'tag') and old_tree.stamp or nil
     if not stamp then stamp = self:_mint_stamp() end
-    new_tag.stamp = stamp
-    --- @diagnostic disable-next-line: need-check-nil
+    new_tree.stamp = stamp
     rendered.stamp = stamp
     return rendered
   end
 
   -- Components are the only remaining node type.
-  --- @diagnostic disable-next-line: need-check-nil
-  return self:reconcile_component(old_tree, new_tree --[[@as morph.Tag]])
+  --- @cast new_tree morph.Tag
+  return self:reconcile_component(old_tree, new_tree)
 end
 
 --- Reconcile arrays of nodes by matching old to new on identity keys (node
@@ -900,11 +908,11 @@ function Reconciler:reconcile_array(old_nodes, new_nodes)
     elseif t == 'array' then
       return 'array-' .. tostring(index)
     elseif t == 'tag' then
-      local tag = node --[[@as morph.Tag]]
-      return 'tag-' .. tag.name .. '-' .. tostring(tag.attributes.key or index)
+      --- @cast node morph.Tag
+      return 'tag-' .. node.name .. '-' .. tostring(node.attributes.key or index)
     elseif t == 'component' then
-      local tag = node --[[@as morph.Tag]]
-      return 'component-' .. tostring(tag.name) .. '-' .. tostring(tag.attributes.key or index)
+      --- @cast node morph.Tag
+      return 'component-' .. tostring(node.name) .. '-' .. tostring(node.attributes.key or index)
     end
     error 'unreachable'
   end
@@ -962,7 +970,8 @@ function Reconciler:reconcile_component(old_tree, new_tag)
   local ctx
   local old_type = tree_kind(old_tree)
   if old_type == 'component' then
-    local old_tag = old_tree --[[@as morph.Tag]]
+    --- @cast old_tree morph.Tag
+    local old_tag = old_tree
     -- Only reuse context when the component function is the same
     if old_tag.name == Component then
       ctx = old_tag.ctx
@@ -1306,6 +1315,7 @@ function Morph.markup_to_lines(opts)
     local node_type = tree_kind(node)
 
     if node_type == 'string' then
+      --- @cast node string
       -- Readonly text needs extmarks of its own, or the guard could not see an
       -- edit to it. So a readonly string gets an implicit text tag, both at the
       -- top level of a locked render and under a readonly parent, where the
@@ -1325,7 +1335,7 @@ function Morph.markup_to_lines(opts)
       -- like big tables emit one single-line string per cell, and vim.split
       -- spins up a gsplit closure plus segment bookkeeping for every one of
       -- them. A plain find skips all of that when there is nothing to split.
-      local s = node --[[@as string]]
+      local s = node
       if not s:find('\n', 1, true) then
         emit_text(s)
       else
@@ -1336,17 +1346,20 @@ function Morph.markup_to_lines(opts)
         end
       end
     elseif node_type == 'number' then
+      --- @cast node number
       -- Numbers render as their string form and share the string path's
       -- implicit-tag treatment; a stringified number holds no newline, so the
       -- delegation below never reaches the split path.
-      return visit(tostring(node --[[@as number]]), parent_readonly)
+      return visit(tostring(node), parent_readonly)
     elseif node_type == 'array' then
+      --- @cast node morph.Node[]
       for i = 1, table.maxn(node) do
         local child = node[i]
         if child ~= nil then visit(child, parent_readonly) end
       end
     elseif node_type == 'tag' then
-      local tag = node --[[@as morph.Tag]]
+      --- @cast node morph.Tag
+      local tag = node
       table.insert(text_accumulators, { text = {} })
 
       -- A readonly tag locks its entire subtree: every element inside
@@ -1370,7 +1383,8 @@ function Morph.markup_to_lines(opts)
 
       if opts.on_tag then opts.on_tag(tag, start0, stop0) end
     elseif node_type == 'component' then
-      local tag = node --[[@as morph.Tag]]
+      --- @cast node morph.Tag
+      local tag = node
       local Component = tag.name --[[@as morph.Component<any, any>]]
       local ctx = Ctx.new(nil, nil, tag.attributes, nil, tag.children)
 
@@ -3265,20 +3279,10 @@ end
 --------------------------------------------------------------------------------
 -- Img Component
 --------------------------------------------------------------------------------
--- Displays an image at the buffer position the component renders at, using
--- the vendored img.nvim placement library, which speaks the kitty graphics
--- protocol to the terminal.
---
--- The component renders a placeholder rectangle of spaces carrying a generated
--- `id`, so the place it occupies is queryable like any other element. After
--- each render it hands that element's extmark to img.nvim, which paints the
--- box wherever the extmark sits, so edits between renders carry the image
--- along with its placeholder. img.nvim owns the per-window
--- placements and the viewport tracking. When the terminal cannot display
--- images, or the source does not resolve, the placeholder is replaced by alt
--- text instead.
 
 local img = require 'morph.vendor.img'
+
+local IMG_OVERLAY_NS = vim.api.nvim_create_namespace 'morph.img'
 
 --- @class morph.ImgProps
 --- @field png? string PNG bytes, e.g. from vim.fn.readblob.
@@ -3300,14 +3304,43 @@ local img = require 'morph.vendor.img'
 --- @field hl? string Highlight for the alt text. Defaults to 'Comment'.
 
 --- @class morph.ImgState
---- @field image? img.Image The placement owned by this component.
+--- @field buffer_image? img.Image
+--- @field virtual_image? img.Virtual
 --- @field available boolean Whether the terminal can display images at all.
+--- @field placeholders boolean
 --- @field id string Placeholder element id (locates the anchor after render).
---- @field err? string Why the source did not resolve.
---- @field resized integer The VimResized autocmd that re-renders the component.
+--- @field overlays integer[]
+--- @field rerender integer
 
 --- Distinguishes each Img instance's placeholder from every other element's id.
 local img_seq = 0
+
+--- @param state morph.ImgState
+local function img_drop_buffer(state)
+  if not state.buffer_image then return end
+  state.buffer_image:delete()
+  state.buffer_image = nil
+end
+
+--- @param state morph.ImgState
+--- @param bufnr integer
+local function img_clear_overlays(state, bufnr)
+  local overlays = state.overlays
+  state.overlays = {}
+  if not vim.api.nvim_buf_is_valid(bufnr) then return end
+  for _, id in ipairs(overlays) do
+    vim.api.nvim_buf_del_extmark(bufnr, IMG_OVERLAY_NS, id)
+  end
+end
+
+--- @param state morph.ImgState
+--- @param bufnr integer
+local function img_drop_virtual(state, bufnr)
+  img_clear_overlays(state, bufnr)
+  if not state.virtual_image then return end
+  state.virtual_image:delete()
+  state.virtual_image = nil
+end
 
 --- The img.nvim source the props name, or nil when they name none.
 --- @param props morph.ImgProps
@@ -3318,25 +3351,57 @@ local function img_source(props)
   if props.src then return img.file(props.src) end
 end
 
---- Resolve the props' current source, creating the placement on the first
---- source that resolves and deleting it when the source is gone or unreadable.
---- img.nvim uploads a source again only when its pixels changed, so building it
---- on every render costs a PNG header read.
---- @param state morph.ImgState
 --- @param props morph.ImgProps
---- @param bufnr integer
---- @return img.Source? source The source the placement shows, if any.
-local function img_resolve_source(state, props, bufnr)
+--- @return img.Source?
+--- @return string? err
+local function img_resolve_source(props)
   local ok, source = pcall(img_source, props)
-  state.err = not ok and tostring(source) or nil
-  if not ok or not source then
-    if state.image then state.image:delete() end
-    state.image = nil
-    return
-  end
-
-  state.image = state.image or img.buffer { bufnr = bufnr }
+  if not ok then return nil, tostring(source) end
   return source
+end
+
+--- Whether a virtual image can show this box: placeholders need true color and
+--- single-width cells, and img.nvim bounds each side of the box.
+--- @param state morph.ImgState
+--- @param width integer
+--- @param height integer
+--- @return boolean
+local function img_virtual_usable(state, width, height)
+  if not (state.placeholders and vim.o.termguicolors and vim.o.ambiwidth ~= 'double') then
+    return false
+  end
+  return width <= img.VIRTUAL_MAX and height <= img.VIRTUAL_MAX
+end
+
+--- @param line string
+--- @param anchor_col integer
+--- @return integer col
+--- @return string pad
+local function img_overlay_start(line, anchor_col)
+  if anchor_col <= #line then return anchor_col, '' end
+  return #line, string.rep(' ', anchor_col - #line)
+end
+
+--- @param state morph.ImgState
+--- @param bufnr integer
+--- @param image img.Virtual
+--- @param anchor_row integer
+--- @param anchor_col integer
+local function img_draw_placeholders(state, bufnr, image, anchor_row, anchor_col)
+  img_clear_overlays(state, bufnr)
+  vim.api.nvim_set_hl(0, state.id, { fg = image.fg })
+  local line_count = vim.api.nvim_buf_line_count(bufnr)
+  for row, placeholders in ipairs(image:lines()) do
+    local line_nr = anchor_row + row - 1
+    if line_nr >= line_count then return end
+    local line = assert(vim.api.nvim_buf_get_lines(bufnr, line_nr, line_nr + 1, true)[1])
+    local col, pad = img_overlay_start(line, anchor_col)
+    local mark = vim.api.nvim_buf_set_extmark(bufnr, IMG_OVERLAY_NS, line_nr, col, {
+      virt_text = { { pad .. placeholders, state.id } },
+      virt_text_pos = 'overlay',
+    })
+    state.overlays[#state.overlays + 1] = mark
+  end
 end
 
 --- @param ctx morph.Ctx<morph.ImgProps, morph.ImgState>
@@ -3347,12 +3412,16 @@ function Morph.Img(ctx)
 
   if ctx.phase == 'mount' then
     img_seq = img_seq + 1
+    local available = img.available()
     ctx.state = {
-      available = img.available(),
+      available = available,
+      placeholders = available and img.placeholders(),
       id = 'morph-img-' .. tostring(img_seq),
+      overlays = {},
       -- A font size change resizes the terminal, which changes the cell size
-      -- an image's own size is measured in.
-      resized = vim.api.nvim_create_autocmd('VimResized', {
+      -- an image's own size is measured in. A colorscheme change clears the
+      -- highlight whose color names a virtual image.
+      rerender = vim.api.nvim_create_autocmd({ 'VimResized', 'ColorScheme' }, {
         callback = vim.schedule_wrap(function() ctx:refresh() end),
       }),
     }
@@ -3360,15 +3429,21 @@ function Morph.Img(ctx)
   local state = assert(ctx.state)
 
   if ctx.phase == 'unmount' then
-    vim.api.nvim_del_autocmd(state.resized)
-    if state.image then state.image:delete() end
-    state.image = nil
+    vim.api.nvim_del_autocmd(state.rerender)
+    img_drop_buffer(state)
+    img_drop_virtual(state, document.bufnr)
+    vim.api.nvim_set_hl(0, state.id, {})
     return {}
   end
 
-  local source = state.available and img_resolve_source(state, ctx.props, document.bufnr)
+  local source, err
+  if state.available then
+    source, err = img_resolve_source(ctx.props)
+  end
   if not source then
-    local alt = ctx.props.alt or state.err or 'Could not display image'
+    img_drop_buffer(state)
+    img_drop_virtual(state, document.bufnr)
+    local alt = ctx.props.alt or err or 'Could not display image'
     return { h('text', { hl = ctx.props.hl or 'Comment' }, alt) }
   end
 
@@ -3378,23 +3453,43 @@ function Morph.Img(ctx)
   local width = ctx.props.width or math.ceil(source.width / cell_w)
   local height = ctx.props.height or math.ceil(source.height / cell_h)
 
-  -- Every render clears the namespace and creates the placeholder's extmark
-  -- anew, so the image takes its source and the new extmark together after
-  -- each one: an update during the render would paint at the old extmark.
-  local zindex = ctx.props.zindex or 0
-  ctx:do_after_render(function()
-    local image = state.image
-    if not image then return end
-    local element = document:get_element_by_id(state.id)
-    if not element then return end
-    image:update {
-      src = source,
-      extmark = { ns = document.ns, id = element.extmark.id },
-      width = width,
-      height = height,
-      zindex = zindex,
-    }
-  end)
+  if img_virtual_usable(state, width, height) then
+    img_drop_buffer(state)
+    ctx:do_after_render(function()
+      local element = document:get_element_by_id(state.id)
+      if not element then return end
+      local image = state.virtual_image
+      if image then
+        image:update { src = source, cols = width, rows = height }
+      else
+        image = img.virtual { src = source, cols = width, rows = height }
+        state.virtual_image = image
+      end
+      img_draw_placeholders(
+        state,
+        document.bufnr,
+        image,
+        element.extmark.start[1],
+        element.extmark.start[2]
+      )
+    end)
+  else
+    img_drop_virtual(state, document.bufnr)
+    local image = state.buffer_image or img.buffer { bufnr = document.bufnr }
+    state.buffer_image = image
+    local zindex = ctx.props.zindex or 0
+    ctx:do_after_render(function()
+      local element = document:get_element_by_id(state.id)
+      if not element then return end
+      image:update {
+        src = source,
+        extmark = { ns = document.ns, id = element.extmark.id },
+        width = width,
+        height = height,
+        zindex = zindex,
+      }
+    end)
+  end
 
   local reserved = ctx.props.reserve == false and ''
     or (string.rep(' ', width) .. '\n'):rep(height):sub(1, -2)

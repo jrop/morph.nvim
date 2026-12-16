@@ -1,19 +1,19 @@
 {
   "dependencies": {
     "img": {
-      "built_with": "0.6.3",
-      "commit": "70fb829eedc2e110f07541b593f91e1909faead0",
+      "built_with": "0.6.4",
+      "commit": "447a6baee20305cf001caee5a50f86918a81d12c",
       "entry": "img",
       "files": {
-        "lua/morph/vendor/github+com/jrop/img+nvim@70fb829eedc2/img.lua": "f4e02ad49f18a9382cef2a08b5cd332e413c0e1ce8a93826c718dfd148edfbd2",
-        "lua/morph/vendor/github+com/jrop/img+nvim@70fb829eedc2/img/kitty.lua": "1f0d292f5d8ab1975ab040d7b16d7ef119f04aeb0248bfeeab4dced967db9aec",
-        "lua/morph/vendor/github+com/jrop/img+nvim@70fb829eedc2/img/placement.lua": "dfc6c7fc5ba6422193ba373a8d25419560aaf73f2322baf00e0dabc12c5f4514",
-        "lua/morph/vendor/github+com/jrop/img+nvim@70fb829eedc2/img/source.lua": "352d8e6ecb122128ffce6629ba0009b21740946a26d7be5ca9284dd7374e566c",
-        "lua/morph/vendor/github+com/jrop/img+nvim@70fb829eedc2/img/tty.lua": "29e371c09c94ddda491cb8246b8ddb6e323fe24cc25e8963d1494d035373ee87",
-        "lua/morph/vendor/img.lua": "682c1c57f46b5b03018a21bdb389c574a75085f57c64f40b419412d215442194"
+        "lua/morph/vendor/github+com/jrop/img+nvim@447a6baee203/img.lua": "7e894a10628190dd687115e9782302f1100b414e1ac9cc911c1fa0c97b2f5c89",
+        "lua/morph/vendor/github+com/jrop/img+nvim@447a6baee203/img/kitty.lua": "700e631077da3eafd8aea29cba5a5ef4e78dc58c20d54e5012679d51b371b506",
+        "lua/morph/vendor/github+com/jrop/img+nvim@447a6baee203/img/placement.lua": "450097fec944b2357f8b86e746d1c209bd8d1990d67a764cbd7856cb0ba8cf6f",
+        "lua/morph/vendor/github+com/jrop/img+nvim@447a6baee203/img/source.lua": "56b72c04c16e70ddf7baff51ee9e4a4cce64c11a63c057677031dcc318da4a37",
+        "lua/morph/vendor/github+com/jrop/img+nvim@447a6baee203/img/tty.lua": "888de1b0c85291c6dd44745145d6ce87ec40fb947909e27b76722ba431e6aae2",
+        "lua/morph/vendor/img.lua": "50a23c9446af235e919df9244bc37e8d605ebb7804cc6833398c22a85d3b754d"
       },
       "kind": "tag",
-      "ref": "v0.2.8",
+      "ref": "v0.2.11",
       "source": "https://github.com/jrop/img.nvim",
       "storage": "fs"
     },

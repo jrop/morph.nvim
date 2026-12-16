@@ -332,6 +332,13 @@ Neovim version morph supports. The image comes from exactly one of three props:
 the path of a PNG file. A file rewritten at the same path shows its new pixels
 on the next render.
 
+When the terminal shows Unicode placeholders, the component prefers a virtual
+image. The placeholder cells are overlay virtual text colored with the image
+id, so the terminal moves the image with the text and clips it under floats.
+This needs `termguicolors` and single-width cells (`ambiwidth` is not `double`).
+The component falls back to a buffer placement when either condition fails, or
+when an image is wider or taller than 297 cells.
+
 `width` and `height` are in screen cells. When they are left out, the image
 takes the cells it covers at its own pixel size, so each image pixel lands on
 one screen pixel. An example of this is a 300x160 canvas on 10x20-pixel cells,
@@ -364,6 +371,13 @@ terminal. On Neovim 0.12 and later, outside tmux, img.nvim asks the terminal
 whether it supports the protocol, and the component renders its alt text when
 the answer is no. Before 0.12, and inside tmux, the terminal's answer cannot
 reach Neovim, so img.nvim assumes the terminal supports it.
+
+img.nvim finds Unicode placeholder support in one of two ways. Kitty says so in
+its answer to the same probe. Ghostty does not say so, so img.nvim reads
+`$TERM_PROGRAM`, which is not set over SSH. img.nvim finds no support in kitty
+before Neovim 0.12, inside tmux, or in Ghostty over SSH, so the component uses a
+buffer placement there. Set `vim.g.img_placeholders` to `true` or `false` to
+override that detection.
 
 ## Hyperscript Syntax
 
