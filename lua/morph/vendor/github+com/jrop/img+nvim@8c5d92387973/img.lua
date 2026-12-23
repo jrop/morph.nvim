@@ -1,4 +1,4 @@
-local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __path = vim.uv.fs_realpath(debug.getinfo(1, 'S').source:sub(2)) local __main = __path ~= nil and arg ~= nil and arg[0] ~= nil and vim.uv.fs_realpath(arg[0]) == __path local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __main then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then vim.opt.rtp:prepend '.' end local value = body(__main and arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@447a6baee20305cf001caee5a50f86918a81d12c:img.lua", function(arg, ...) --- Translate a placement anchor into kitty graphics placements.
+local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __path = vim.uv.fs_realpath(debug.getinfo(1, 'S').source:sub(2)) local __main = __path ~= nil and arg ~= nil and arg[0] ~= nil and vim.uv.fs_realpath(arg[0]) == __path local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __main then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then vim.opt.rtp:prepend '.' end local value = body(__main and arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@8c5d923879730e7d2e179ec36bf1c3b9f30a94c2:img.lua", function(arg, ...) --- Translate a placement anchor into kitty graphics placements.
 ---
 --- The library supports three anchors: a buffer cell painted in every window
 --- showing that buffer, a fixed offset inside one window's text area, and an
@@ -13,10 +13,11 @@ local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] 
 --- @class img
 local M = {}
 
-local Kitty = require 'morph.vendor.github+com.jrop.img+nvim@447a6baee203.img.kitty'
-local Placements = require 'morph.vendor.github+com.jrop.img+nvim@447a6baee203.img.placement'
-local Source = require 'morph.vendor.github+com.jrop.img+nvim@447a6baee203.img.source'
-local Tty = require 'morph.vendor.github+com.jrop.img+nvim@447a6baee203.img.tty'
+local Kitty = require 'morph.vendor.github+com.jrop.img+nvim@8c5d92387973.img.kitty'
+local Placements = require 'morph.vendor.github+com.jrop.img+nvim@8c5d92387973.img.placement'
+local Source = require 'morph.vendor.github+com.jrop.img+nvim@8c5d92387973.img.source'
+local Tty = require 'morph.vendor.github+com.jrop.img+nvim@8c5d92387973.img.tty'
+local types = require 'morph.vendor.github+com.jrop.img+nvim@8c5d92387973.img.types'
 
 M.png = Source.png
 M.rgba = Source.rgba
@@ -28,6 +29,12 @@ local live = {}
 
 local PIN = vim.api.nvim_create_namespace 'img.pin'
 
+-- Each plugin that vendors img loads its own copy, and creating an augroup by a
+-- name another copy uses would clear that copy's handlers. An anonymous
+-- namespace's id is unique in the session, so it makes this copy's group so too.
+local LAYOUT = vim.api.nvim_create_namespace ''
+local GROUP = vim.api.nvim_create_augroup('img.' .. LAYOUT, {})
+
 --- The placement id of the virtual placement that keeps an upload's pixels. A
 --- visible placement counts up from 1 and never reaches it.
 local KEEPALIVE = 0xFFFFFFFF
@@ -38,12 +45,10 @@ local KEEPALIVE = 0xFFFFFFFF
 -- tmux, the outer terminal never sees that screen switch, so the images stay on
 -- its normal screen until a delete removes them.
 --
--- The deletes must reach tmux while passthrough is still on, i.e., this handler
--- must run before the one in `img.kitty` that restores `allow-passthrough`.
--- Neovim runs `VimLeavePre` handlers in definition order, and this one is
--- defined when `img` loads, before the first terminal write defines that one.
+-- The deletes must reach tmux while passthrough is still on, so `img.kitty`
+-- restores `allow-passthrough` only at `VimLeave`, which comes later.
 vim.api.nvim_create_autocmd('VimLeavePre', {
-  group = vim.api.nvim_create_augroup('img.exit', {}),
+  group = GROUP,
   callback = function()
     for image in pairs(live) do
       image:delete()
@@ -61,7 +66,7 @@ local clears = 0
 -- every upload as gone and send the pixels again. The resize's redraw, and the
 -- pass that goes with it, come after this count goes up.
 vim.api.nvim_create_autocmd('VimResized', {
-  group = vim.api.nvim_create_augroup('img.resize', {}),
+  group = GROUP,
   callback = function() clears = clears + 1 end,
 })
 
@@ -98,7 +103,7 @@ local pending = false
 -- From 0.12 on, the writes go out in order with the redraw's text, so the pass
 -- also runs at the end of the redraw itself. A scrolled image then moves on the
 -- same frame as its text, and the later pass corrects a new float's cut.
-vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace 'img.layout', {
+vim.api.nvim_set_decoration_provider(LAYOUT, {
   on_end = function()
     if vim.api.nvim_ui_send then after_redraw() end
     if pending then return end
@@ -112,7 +117,7 @@ vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace 'img.layout',
 
 --- An image's anchor is fixed when it is created. To show one somewhere else,
 --- delete it and create another.
---- @class img.NewOpts
+--- @class (exact) img.NewOpts
 --- @field bufnr? integer Buffer to anchor in, or the image's lifetime owner.
 --- @field win? integer Window to anchor in; for a window image only.
 
@@ -130,7 +135,7 @@ vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace 'img.layout',
 --- and the library never deletes it. Edits move either one on screen by
 --- themselves, but moving or deleting the caller's extmark through the extmark
 --- API redraws nothing, so call `update` after doing so.
---- @class img.UpdateOpts
+--- @class (exact) img.UpdateOpts
 --- @field src? img.Source From `img.png`, `img.rgba`, or `img.file`.
 --- @field row? integer 0-based row in the placement's space.
 --- @field col? integer 0-based column in the placement's space.
@@ -163,6 +168,14 @@ vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace 'img.layout',
 local Image = {}
 Image.__index = Image
 
+--- A user setting that turns a feature on or off, where nil means "find out".
+--- @alias img.Setting boolean?
+
+--- The setting `vim.g[name]`, which must be a boolean or nil.
+--- @param name 'img'|'img_placeholders'
+--- @return boolean?
+local function setting(name) return types.check(vim.g[name], 'img.Setting', 'vim.g.' .. name) end
+
 --- Whether the terminal shows kitty graphics. The probe blocks for up to a
 --- second, so callers should do this once per mount, not per render.
 ---
@@ -172,10 +185,11 @@ Image.__index = Image
 --- asking, e.g. for a terminal that answers the probe and then draws nothing.
 --- @return boolean
 function M.available()
-  if vim.g.img == false then return false end
+  local enabled = setting 'img'
+  if enabled == false then return false end
   local supported = Kitty.supported()
   if supported ~= nil then return supported end
-  if vim.g.img == nil and not M._warned then
+  if enabled == nil and not M._warned then
     M._warned = true
     vim.api.nvim_echo({
       {
@@ -194,7 +208,8 @@ M._warned = false
 --- known already, without asking it.
 --- @return boolean
 local function shows_placeholders()
-  if vim.g.img_placeholders ~= nil then return vim.g.img_placeholders == true end
+  local placeholders = setting 'img_placeholders'
+  if placeholders ~= nil then return placeholders end
   return vim.env.TERM_PROGRAM == 'ghostty' or Kitty._placeholders == true
 end
 
@@ -207,8 +222,8 @@ end
 --- in either direction; a wrong `true` shows private-use glyphs, not an image.
 --- @return boolean
 function M.placeholders()
-  if vim.g.img_placeholders == nil then
-    if vim.g.img == false then return false end
+  if setting 'img_placeholders' == nil then
+    if setting 'img' == false then return false end
     Kitty.supported()
   end
   return shows_placeholders()
@@ -256,28 +271,41 @@ end
 
 --- Create an image anchored to a buffer cell. Nothing is painted until a source
 --- and a complete box have been supplied to `update`.
---- @param opts? { bufnr?: integer }
+--- @class (exact) img.BufferOpts
+--- @field bufnr? integer Buffer to anchor in, or the image's lifetime owner.
+
+--- @param opts? img.BufferOpts
 --- @return img.Image
-function M.buffer(opts) return new(Placements.buffer, resolve_bufnr((opts or {}).bufnr)) end
+function M.buffer(opts)
+  opts = opts or {}
+  types.check(opts, 'img.BufferOpts', 'img.buffer opts')
+  return new(Placements.buffer, resolve_bufnr(opts.bufnr))
+end
 
 --- Create an image anchored to a fixed offset inside one window.
 --- @param opts? img.NewOpts
 --- @return img.Image
 function M.window(opts)
   opts = opts or {}
+  types.check(opts, 'img.NewOpts', 'img.window opts')
   return new(Placements.window, opts.bufnr, resolve_win(opts.win))
 end
 
 --- Create an image anchored to the editor grid.
---- @param opts? { bufnr?: integer }
+--- @param opts? img.BufferOpts
 --- @return img.Image
-function M.editor(opts) return new(Placements.editor, (opts or {}).bufnr) end
+function M.editor(opts)
+  opts = opts or {}
+  types.check(opts, 'img.BufferOpts', 'img.editor opts')
+  return new(Placements.editor, opts.bufnr)
+end
 
 --- Merge the provided fields and redraw.
 --- @param opts? img.UpdateOpts
 function Image:update(opts)
   if not self.alive then return end
   opts = opts or {}
+  types.check(opts, 'img.UpdateOpts', 'image:update opts')
 
   -- A partial update leaves an omitted source alone. Removing the image is
   -- `delete()`, not an update with an empty source.
@@ -521,7 +549,7 @@ end
 -- Virtual images
 --------------------------------------------------------------------------------
 
---- @class img.VirtualOpts
+--- @class (exact) img.VirtualOpts
 --- @field src img.Source
 --- @field cols integer
 --- @field rows integer
@@ -563,6 +591,7 @@ end
 --- @param opts img.VirtualOpts
 --- @return img.Virtual
 function M.virtual(opts)
+  types.check(opts, 'img.VirtualOpts', 'img.virtual opts')
   check_box(opts.cols, opts.rows)
   local id = Kitty.new_id()
   local self = setmetatable(
@@ -581,8 +610,14 @@ end
 --- it yields. Pixels sent under the old id would drop its placement, and the
 --- terminal could paint a frame of empty cells before the place that follows,
 --- which reads as a flicker on every animated frame.
---- @param opts { src?: img.Source, cols?: integer, rows?: integer }
+--- @class (exact) img.VirtualUpdateOpts
+--- @field src? img.Source
+--- @field cols? integer
+--- @field rows? integer
+
+--- @param opts img.VirtualUpdateOpts
 function Virtual:update(opts)
+  types.check(opts, 'img.VirtualUpdateOpts', 'virtual:update opts')
   local cols, rows = opts.cols or self.cols, opts.rows or self.rows
   check_box(cols, rows)
   local src = opts.src

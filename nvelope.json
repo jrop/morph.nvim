@@ -2,7 +2,7 @@
   "dependencies": {
     "img": {
       "entry": "img",
-      "ref": "v0.2.11",
+      "ref": "v0.2.12",
       "repo": "jrop/img.nvim"
     }
   },

@@ -1,4 +1,4 @@
-local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __path = vim.uv.fs_realpath(debug.getinfo(1, 'S').source:sub(2)) local __main = __path ~= nil and arg ~= nil and arg[0] ~= nil and vim.uv.fs_realpath(arg[0]) == __path local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __main then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then vim.opt.rtp:prepend '.' end local value = body(__main and arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@447a6baee20305cf001caee5a50f86918a81d12c:img/kitty.lua", function(arg, ...) --- The kitty graphics protocol: the messages img sends and the one path they take
+local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __path = vim.uv.fs_realpath(debug.getinfo(1, 'S').source:sub(2)) local __main = __path ~= nil and arg ~= nil and arg[0] ~= nil and vim.uv.fs_realpath(arg[0]) == __path local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __main then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then vim.opt.rtp:prepend '.' end local value = body(__main and arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@8c5d923879730e7d2e179ec36bf1c3b9f30a94c2:img/kitty.lua", function(arg, ...) --- The kitty graphics protocol: the messages img sends and the one path they take
 --- to the terminal.
 ---
 --- The terminal keeps an uploaded image under an id until it is deleted, and a
@@ -27,6 +27,10 @@ end
 --- @field col integer Screen columns left of the pane in the outer terminal.
 
 local pane --- @type img.TmuxPane?
+
+-- Named after an anonymous namespace, whose id is unique in the session, so
+-- setting up a pane never clears the handlers of another vendored copy of img.
+local TMUX_GROUP = 'img.tmux.' .. vim.api.nvim_create_namespace ''
 
 --- Where the pane sits in the outer terminal. A status line at the top is above
 --- `#{pane_top}`, which only counts rows inside the window.
@@ -58,7 +62,9 @@ local function allow_passthrough(id, group)
   local own = tmux { 'show', '-pv', '-t', id, 'allow-passthrough' } or ''
   tmux { 'set', '-p', '-t', id, 'allow-passthrough', 'on' }
 
-  vim.api.nvim_create_autocmd('VimLeavePre', {
+  -- Every copy of img deletes its images at `VimLeavePre`, and tmux must still
+  -- pass those deletes through, so the pane's value goes back at `VimLeave`.
+  vim.api.nvim_create_autocmd('VimLeave', {
     group = group,
     once = true,
     callback = function()
@@ -82,7 +88,7 @@ local function tmux_pane()
   -- Setting up a pane replaces any earlier pane's exit and resize handlers. A
   -- session's pane never changes, but specs give each run its own, and an
   -- earlier pane's exit handler would otherwise run against the current one.
-  local group = vim.api.nvim_create_augroup('img.tmux', { clear = true })
+  local group = vim.api.nvim_create_augroup(TMUX_GROUP, { clear = true })
   allow_passthrough(id, group)
   local row, col = pane_offset(id)
   pane = { id = id, row = row, col = col }
@@ -368,8 +374,7 @@ end
 --- fixes the list, and its length bounds a virtual image to 297 cells a side.
 local DIACRITICS = vim.tbl_map(
   function(code) return vim.fn.nr2char(assert(tonumber(code, 16))) end,
-  vim.split(
-    vim.trim [[
+  vim.split(vim.trim [[
 0305 030D 030E 0310 0312 033D 033E 033F 0346 034A 034B 034C 0350 0351 0352 0357 035B
 0363 0364 0365 0366 0367 0368 0369 036A 036B 036C 036D 036E 036F 0483 0484 0485 0486
 0487 0592 0593 0594 0595 0597 0598 0599 059C 059D 059E 059F 05A0 05A1 05A8 05A9 05AB
@@ -388,9 +393,7 @@ local DIACRITICS = vim.tbl_map(
 A8E5 A8E6 A8E7 A8E8 A8E9 A8EA A8EB A8EC A8ED A8EE A8EF A8F0 A8F1 AAB0 AAB2 AAB3 AAB7
 AAB8 AABE AABF AAC1 FE20 FE21 FE22 FE23 FE24 FE25 FE26 10A0F 10A38 1D185 1D186 1D187
 1D188 1D189 1D1AA 1D1AB 1D1AC 1D1AD 1D242 1D243 1D244
-]],
-    '%s+'
-  )
+]], '%s+')
 ) --[[@as string[] ]]
 
 local PLACEHOLDER = vim.fn.nr2char(0x10EEEE) --[[@as string]]
