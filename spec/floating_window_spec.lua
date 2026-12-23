@@ -1,9 +1,5 @@
---- @diagnostic disable: duplicate-require
---- @diagnostic disable: global-in-non-module
 --- @diagnostic disable: need-check-nil
 --- @diagnostic disable: param-type-mismatch
---- @diagnostic disable: redundant-parameter
---- @diagnostic disable: undefined-field
 
 local Test = require 'morph.vendor.test'
 local describe, it = Test.describe, Test.it
@@ -60,6 +56,7 @@ local CFG = { relative = 'editor', row = 1, col = 1, width = 40, height = 10 }
 --- @return morph.Ctx<any, any>[] box
 local function float_app(initial_open, on_closed)
   local box = {}
+  --- @param ctx morph.Ctx<any, any>
   local function App(ctx)
     if ctx.phase == 'mount' then ctx.state = { open = initial_open } end
     box[1] = ctx
@@ -259,6 +256,7 @@ describe('FloatingWindow', function()
 
   it('applies a changed config to the float that is already open', function()
     local box = {}
+    --- @param ctx morph.Ctx<any, any>
     local function App(ctx)
       if ctx.phase == 'mount' then ctx.state = { width = 40 } end
       box[1] = ctx
@@ -429,7 +427,9 @@ describe('FloatingWindow', function()
     vim.api.nvim_buf_delete(morph_buf, { force = true })
     vim.wait(
       1000,
-      function() return fired == 1 and count_float_wins() == 0 and vim.fn.mode():sub(1, 1) == 'n' end,
+      function()
+        return fired == 1 and count_float_wins() == 0 and vim.fn.mode():sub(1, 1) == 'n'
+      end,
       10
     )
 
@@ -485,7 +485,8 @@ describe('FloatingWindow nested open from on_closed', function()
       _G.m = Morph.new(util.scratch_buf { focus = true })
       _G.b_buf = nil
       --- @type morph.Ctx<any, any>
-      _G.app = nil
+      _G.app = nil --[[@as any]]
+      --- @param ctx morph.Ctx<any, any>
       local function App(ctx)
         if ctx.phase == 'mount' then
           ctx.state = { show_a = true, show_b = false }
@@ -505,6 +506,7 @@ describe('FloatingWindow nested open from on_closed', function()
           return h(FloatingWindow, {
             open = true,
             config = cfg,
+            --- @param bufnr integer
             on_win_create = function(_, bufnr)
               _G.b_buf = bufnr
               vim.cmd.startinsert()
@@ -599,6 +601,7 @@ describe('FloatingWindow mode restore on close', function()
       local util = dofile 'spec/util.lua'
       util.scratch_buf { focus = true, lines = { 'hello world' } }
       _G.closed = 0
+      --- @param ctx morph.Ctx<any, any>
       local function App(ctx)
         if ctx.phase == 'mount' then
           ctx.state = { open = false }

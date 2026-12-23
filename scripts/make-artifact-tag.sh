@@ -34,7 +34,7 @@ fi
 BUILD="$ARTIFACT_TAG-build"
 git worktree add --orphan -b "$ARTIFACT_TAG" "$ARTIFACT_TAG"
 git worktree add --detach "$BUILD" "$TAG"
-mise exec -- nvl -C "$BUILD" build morph --out "$PWD/$ARTIFACT_TAG/init.lua"
+mise exec -- nvl -C "$BUILD" bundle morph --out "$PWD/$ARTIFACT_TAG/init.lua"
 git worktree remove -f "$BUILD"
 
 pushd "$ARTIFACT_TAG"

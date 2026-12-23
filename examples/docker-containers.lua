@@ -210,7 +210,7 @@ local function App(ctx)
         :filter(function(l) return l ~= '' end)
         :totable()
       for _, line in ipairs(lines) do
-        local raw_container = vim.json.decode(line)
+        local raw_container = vim.json.decode(line) --[[@as table<string, string?>]]
 
         ---@type morph.examples.DockerContainer
         local container = {

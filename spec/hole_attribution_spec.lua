@@ -1,7 +1,4 @@
 --- @diagnostic disable: assign-type-mismatch
---- @diagnostic disable: global-in-non-module
---- @diagnostic disable: need-check-nil
---- @diagnostic disable: undefined-field
 
 --- Hole attribution: what each editable hole's on_change receives.
 ---
@@ -137,23 +134,23 @@ for _, renderer in ipairs {
 
     -- Only a locked renderer protects the text around a hole, so only there
     -- must a multi-hole rewrite be caught when it touches that text.
-    if renderer.locked then
-      it('reverts a two-hole rewrite that also removes readonly text', function()
-        mount(NAME_AGE)
-        local text, changes = run [=[:s/ada]\(.*\)36/zz\1zz/<CR>]=]
-        assert.equal(text, 'Name: [ada] Age: [36]')
-        assert.deep_equal(changes, {})
-      end)
+    if not renderer.locked then return end
 
-      -- One replacement that runs from one hole to the next overwrites the
-      -- readonly text between them, even though the new text contains an
-      -- identical copy of it. Touching readonly text is what gets reverted.
-      it('reverts one replacement that spans the readonly text between two holes', function()
-        mount(NAME_AGE)
-        local text, changes = run [=[:s/ada\(.*\)36/\199/<CR>]=]
-        assert.equal(text, 'Name: [ada] Age: [36]')
-        assert.deep_equal(changes, {})
-      end)
-    end
+    it('reverts a two-hole rewrite that also removes readonly text', function()
+      mount(NAME_AGE)
+      local text, changes = run [=[:s/ada]\(.*\)36/zz\1zz/<CR>]=]
+      assert.equal(text, 'Name: [ada] Age: [36]')
+      assert.deep_equal(changes, {})
+    end)
+
+    -- One replacement that runs from one hole to the next overwrites the
+    -- readonly text between them, even though the new text contains an
+    -- identical copy of it. Touching readonly text is what gets reverted.
+    it('reverts one replacement that spans the readonly text between two holes', function()
+      mount(NAME_AGE)
+      local text, changes = run [=[:s/ada\(.*\)36/\199/<CR>]=]
+      assert.equal(text, 'Name: [ada] Age: [36]')
+      assert.deep_equal(changes, {})
+    end)
   end)
 end

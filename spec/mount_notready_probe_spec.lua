@@ -1,9 +1,4 @@
 --- @diagnostic disable: assign-type-mismatch
---- @diagnostic disable: global-in-non-module
---- @diagnostic disable: inject-field
---- @diagnostic disable: missing-fields
---- @diagnostic disable: need-check-nil
---- @diagnostic disable: undefined-field
 
 --- Mount readiness probe.
 ---

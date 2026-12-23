@@ -62,9 +62,11 @@ local function BufferPortal(ctx)
     -- Mount a SetChildren component in the target buffer
     -- This gives us a way to update the portal content later
     document:mount(h(SetChildren, {
+      --- @param update_children fun(children: morph.Tree)
       capture_update = function(update_children)
-        ctx.state.portal_update = update_children
-        ctx:update(ctx.state)
+        local state = assert(ctx.state)
+        state.portal_update = update_children
+        ctx:update(state)
       end,
     }, ctx.children))
   end
@@ -72,11 +74,9 @@ local function BufferPortal(ctx)
   local state = assert(ctx.state)
   local portal_update = state.portal_update
   -- When this component updates, update the portal content
-  --- @diagnostic disable: unnecessary-assert, need-check-nil
   if ctx.phase == 'update' then assert(portal_update)(ctx.children) end
   -- When unmounting, clear the portal content
   if ctx.phase == 'unmount' then assert(portal_update)(nil) end
-  --- @diagnostic enable: unnecessary-assert, need-check-nil
   return nil -- This component renders nothing in its own buffer
 end
 

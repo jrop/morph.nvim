@@ -1,6 +1,4 @@
 --- @diagnostic disable: need-check-nil
---- @diagnostic disable: param-type-mismatch
---- @diagnostic disable: undefined-field
 
 local Test = require 'morph.vendor.test'
 local describe, it = Test.describe, Test.it
@@ -27,11 +25,13 @@ describe('Portal', function()
     local created = {}
     --- @type morph.Ctx<any, any>
     local app
+    --- @param ctx morph.Ctx<any, any>
     local function App(ctx)
       if ctx.phase == 'mount' then ctx.state = { bufnr = first } end
       app = ctx
       return h(Portal, {
         bufnr = ctx.state.bufnr,
+        --- @param bufnr integer
         on_buf_create = function(bufnr) created[#created + 1] = bufnr end,
       }, h('text', {}, { 'Hello' }))
     end

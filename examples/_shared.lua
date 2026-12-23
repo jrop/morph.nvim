@@ -18,26 +18,26 @@ local Shared = {}
 --- @return morph.Tree
 function Shared.Table(ctx)
   local cells = ctx.props.cells
-  local max_widths = {}
+  local max_widths = {} --- @type integer[]
 
   -- Cache for cell text to avoid calling markup_to_string twice per cell
-  local cell_text_cache = {}
+  local cell_text_cache = {} --- @type string[][]
 
   -- Calculate max width for each column
-  for col_idx = 1, #cells[1] do
+  for col_idx = 1, #assert(cells[1]) do
     local max_width = 0
-    for row_idx = 1, #cells do
-      local cell = cells[row_idx][col_idx]
-      if not cell_text_cache[row_idx] then cell_text_cache[row_idx] = {} end
-      local cell_text = Morph.markup_to_string { tree = cell }
-      cell_text_cache[row_idx][col_idx] = cell_text
+    for row_idx, row in ipairs(cells) do
+      local texts = cell_text_cache[row_idx] or {}
+      cell_text_cache[row_idx] = texts
+      local cell_text = Morph.markup_to_string { tree = row[col_idx] }
+      texts[col_idx] = cell_text
       local width = #cell_text + 1
       if width > max_width then max_width = width end
     end
     max_widths[col_idx] = max_width
   end
 
-  local result = {}
+  local result = {} --- @type any[]
 
   for row_idx, row in ipairs(cells) do
     if row_idx > 1 then table.insert(result, '\n') end
@@ -47,10 +47,8 @@ function Shared.Table(ctx)
 
       if col_idx < #row then
         -- Padding uses the cached cell text instead of recalculating
-        local cell_text = cell_text_cache[row_idx][col_idx]
-        local cell_width = #cell_text
-        --- @type integer
-        local needed_padding = max_widths[col_idx] - cell_width
+        local cell_text = assert(assert(cell_text_cache[row_idx])[col_idx])
+        local needed_padding = assert(max_widths[col_idx]) - #cell_text
 
         if needed_padding > 0 then table.insert(result, string.rep(' ', needed_padding)) end
       end

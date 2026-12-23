@@ -4,7 +4,6 @@
 --- @diagnostic disable: need-check-nil
 --- @diagnostic disable: param-type-mismatch
 --- @diagnostic disable: redundant-parameter
---- @diagnostic disable: undefined-field
 
 local Test = require 'morph.vendor.test'
 local describe, it = Test.describe, Test.it
@@ -12,7 +11,6 @@ local assert = Test.assert
 
 -- Real nvim makes vim.version callable via a __call metatable, which the
 -- analyzer's bundled std does not model, so the call is typed as a plain table.
---- @diagnostic disable-next-line: call-non-callable
 vim.print(tostring(vim.version()))
 
 -- Set NVIM_TEST to enable testing of internal functions
@@ -569,15 +567,7 @@ describe('Morph', function()
         -- 1
         -- 2
 
-        local tag, start0, stop0
-        local lines = Morph.markup_to_lines {
-          on_tag = function(_tag, _start0, _stop0)
-            tag = _tag
-            start0 = _start0
-            stop0 = _stop0
-          end,
-          tree = h('text', {}, { 'Header\n\n' }),
-        }
+        local lines = Morph.markup_to_lines { tree = h('text', {}, { 'Header\n\n' }) }
         assert.deep_equal(lines, { 'Header', '', '' })
 
         r:render(h('text', {}, { 'Header\n\n' }))
@@ -686,7 +676,9 @@ describe('Morph', function()
           ' ',
           h('text', {
             id = 'outer',
-            on_change = function(e) table.insert(captured_events, { id = 'outer', text = e.text }) end,
+            on_change = function(e)
+              table.insert(captured_events, { id = 'outer', text = e.text })
+            end,
           }, {
             'outer ',
             h('text', { id = 'middle' }, {
@@ -1635,6 +1627,7 @@ describe('Morph', function()
       with_buf({}, function()
         --- @type morph.Ctx<any, any>
         local leaked_context
+        --- @param ctx morph.Ctx<any, any>
         local function TestComponent(ctx)
           leaked_context = ctx
           if ctx.phase == 'mount' then ctx.state = 1 end
@@ -1643,9 +1636,8 @@ describe('Morph', function()
             return h('text', {
               nmap = { ['<Leader>nonexistent'] = function() return '' end },
             }, { 'with keymap' })
-          else
-            return h('text', {}, { 'without keymap' })
           end
+          return h('text', {}, { 'without keymap' })
         end
 
         local r = Morph.new(0)
@@ -1674,6 +1666,7 @@ describe('Morph', function()
 
         --- @type morph.Ctx<any, any>
         local leaked_context
+        --- @param ctx morph.Ctx<any, any>
         local function TestComponent(ctx)
           leaked_context = ctx
           if ctx.phase == 'mount' then ctx.state = 1 end
@@ -1682,9 +1675,8 @@ describe('Morph', function()
             return h('text', {
               nmap = { ['<Leader>abc'] = my_component_callback },
             }, { 'Hello World!' })
-          else
-            return h('text', {}, { 'Hello World (II)!' })
           end
+          return h('text', {}, { 'Hello World (II)!' })
         end
 
         local r = Morph.new(0)
@@ -1728,15 +1720,12 @@ describe('Morph', function()
         vim.api.nvim_buf_set_lines(buf_a, 0, -1, false, { 'Buffer A' })
 
         -- Set up a raw buffer-local keymap in buffer A
-        local original_handler_called = false
-        vim.keymap.set('n', '<Esc>', function()
-          original_handler_called = true
-          return ''
-        end, { buffer = buf_a })
+        vim.keymap.set('n', '<Esc>', function() return '' end, { buffer = buf_a })
 
         -- Create Morph document in buffer A
         --- @type morph.Ctx<any, any>
         local leaked_ctx
+        --- @param ctx morph.Ctx<any, any>
         local function TestComponent(ctx)
           if ctx.phase == 'mount' then
             ctx.state = { count = 1 }
@@ -1947,7 +1936,7 @@ describe('Morph', function()
 
         assert.equal(ok, false, 'Second mount should fail')
         assert.ok(err, 'Error should be thrown')
-        assert.ok(err:match 'once per buffer', 'Should show helpful error message')
+        assert.contains(tostring(err), 'once per buffer', 'Should show helpful error message')
       end)
     end)
 
@@ -1967,7 +1956,7 @@ describe('Morph', function()
 
         assert.equal(ok, false, 'Second Morph instance should fail')
         assert.ok(err, 'Error should be thrown')
-        assert.ok(err:match 'once per buffer', 'Should show helpful error message')
+        assert.contains(tostring(err), 'once per buffer', 'Should show helpful error message')
       end)
     end)
   end)
@@ -2129,7 +2118,6 @@ describe('Morph', function()
     describe('update phase', function()
       it('re-renders components when state changes', function()
         with_buf({}, function()
-          --- @diagnostic disable-next-line: assign-type-mismatch
           local leaked_ctx = { app = {}, c1 = {}, c2 = {} } --- @type table<string, morph.Ctx<any, any>>
           local Counter = make_counter(leaked_ctx)
 
@@ -2371,11 +2359,8 @@ describe('Morph', function()
           local function App(ctx)
             if ctx.phase == 'mount' then ctx.state = { use_b = false } end
             parent_ctx = ctx
-            if ctx.state.use_b then
-              return h(CompB)
-            else
-              return h(CompA)
-            end
+            if ctx.state.use_b then return h(CompB) end
+            return h(CompA)
           end
 
           local r = Morph.new(0)
@@ -2718,6 +2703,7 @@ describe('Morph', function()
             update = { update = true, unmount = true },
           }
 
+          --- @param ctx morph.Ctx<any, any>
           local TrackedComponent = function(ctx)
             local id = ctx.props.id
             lifecycle_history[id] = lifecycle_history[id] or {}
@@ -2807,10 +2793,8 @@ describe('Morph', function()
     --- @param f fun()
     local function with_cells(cell, f)
       local measure = img.cell_size
-      --- @diagnostic disable-next-line: duplicate-set-field
-      img.cell_size = function() return cell[1], cell[2] end
+      img.cell_size = function() return assert(cell[1]), assert(cell[2]) end
       local ok, err = pcall(f)
-      --- @diagnostic disable-next-line: duplicate-set-field
       img.cell_size = measure
       if not ok then error(err, 0) end
     end
@@ -2824,14 +2808,10 @@ describe('Morph', function()
       opts = opts or {}
       local probe_available = img.available
       local probe_placeholders = img.placeholders
-      --- @diagnostic disable-next-line: duplicate-set-field
       img.available = function() return available end
-      --- @diagnostic disable-next-line: duplicate-set-field
       img.placeholders = function() return opts.placeholders == true end
       local ok, err = pcall(with_buf, {}, f)
-      --- @diagnostic disable-next-line: duplicate-set-field
       img.available = probe_available
-      --- @diagnostic disable-next-line: duplicate-set-field
       img.placeholders = probe_placeholders
       if not ok then error(err, 0) end
     end
@@ -2918,7 +2898,6 @@ describe('Morph', function()
         local anchors = {} --- @type integer[][]
         local created = 0
         local buffer = img.buffer
-        --- @diagnostic disable-next-line: duplicate-set-field
         img.buffer = function(opts)
           created = created + 1
           local i = created
@@ -2942,7 +2921,6 @@ describe('Morph', function()
           }
           r:unmount()
         end)
-        --- @diagnostic disable-next-line: duplicate-set-field
         img.buffer = buffer
         if not ok then error(err, 0) end
         assert.deep_equal(anchors, { { 0, 2 }, { 0, 6 } })
@@ -3021,6 +2999,7 @@ describe('Morph', function()
       local ok, err = pcall(with_terminal, true, function()
         --- @type morph.Ctx<any, any>
         local app_ctx
+        --- @param ctx morph.Ctx<any, any>
         local function App(ctx)
           app_ctx = ctx
           return h(Morph.Img, { src = path, width = 4, height = 2 })
@@ -3096,7 +3075,6 @@ describe('Morph', function()
       local fake = { created = 0, deleted = 0, updates = {} }
       local termguicolors, virtual = vim.o.termguicolors, img.virtual
       vim.o.termguicolors = true
-      --- @diagnostic disable-next-line: duplicate-set-field
       img.virtual = function(o)
         fake.created = fake.created + 1
         fake.opts = o
@@ -3113,7 +3091,6 @@ describe('Morph', function()
         }
       end
       local ok, err = pcall(with_terminal, true, function() f(fake) end, { placeholders = true })
-      --- @diagnostic disable-next-line: duplicate-set-field
       img.virtual = virtual
       vim.o.termguicolors = termguicolors
       if not ok then error(err, 0) end
@@ -3134,7 +3111,6 @@ describe('Morph', function()
 
     it('prefers a virtual image when the terminal shows placeholders', function()
       local buffer = img.buffer
-      --- @diagnostic disable-next-line: duplicate-set-field
       img.buffer = function() error 'expected a virtual image' end
       local ok, err = pcall(with_virtual, function(fake)
         local r = Morph.new(0)
@@ -3146,7 +3122,6 @@ describe('Morph', function()
           { 1, 1, 2, 2 }
         )
       end)
-      --- @diagnostic disable-next-line: duplicate-set-field
       img.buffer = buffer
       if not ok then error(err, 0) end
     end)
@@ -3200,7 +3175,6 @@ describe('Morph', function()
     it('falls back to a buffer image without true color', function()
       local buffer = img.buffer
       local buffer_calls = 0
-      --- @diagnostic disable-next-line: duplicate-set-field
       img.buffer = function()
         buffer_calls = buffer_calls + 1
         return { update = function() end, delete = function() end }
@@ -3213,7 +3187,6 @@ describe('Morph', function()
         r:unmount()
         assert.deep_equal({ fake.created, buffer_calls }, { 0, 1 })
       end)
-      --- @diagnostic disable-next-line: duplicate-set-field
       img.buffer = buffer
       if not ok then error(err, 0) end
     end)
@@ -3263,6 +3236,7 @@ describe('Morph', function()
         local mounts, live = 0, 0
         --- @type morph.Ctx<any, any>
         local app_ctx
+        --- @param ctx morph.Ctx<any, any>
         local function Child(ctx)
           if ctx.phase == 'mount' then
             mounts, live = mounts + 1, live + 1
@@ -3327,6 +3301,7 @@ describe('Morph', function()
         local render_count = 0
         --- @type morph.Ctx<any, any>
         local ctx_ref
+        --- @param ctx morph.Ctx<any, any>
         local function Counter(ctx)
           if ctx.phase == 'mount' then ctx.state = { count = 0 } end
           ctx_ref = ctx
@@ -3361,6 +3336,7 @@ describe('Morph', function()
         local render_count = 0
         --- @type morph.Ctx<any, any>
         local ctx_ref
+        --- @param ctx morph.Ctx<any, any>
         local function Counter(ctx)
           if ctx.phase == 'mount' then ctx.state = { count = 0 } end
           ctx_ref = ctx
@@ -3390,6 +3366,7 @@ describe('Morph', function()
         local render_count = 0
         --- @type morph.Ctx<any, any>
         local ctx_ref
+        --- @param ctx morph.Ctx<any, any>
         local function Counter(ctx)
           if ctx.phase == 'mount' then ctx.state = {} end
           ctx_ref = ctx
@@ -3414,6 +3391,7 @@ describe('Morph', function()
         local render_count = 0
         --- @type morph.Ctx<any, any>
         local ctx_ref
+        --- @param ctx morph.Ctx<any, any>
         local function Counter(ctx)
           if ctx.phase == 'mount' then ctx.state = { count = 0 } end
           ctx_ref = ctx
@@ -3438,6 +3416,7 @@ describe('Morph', function()
       with_buf({}, function()
         --- @type morph.Ctx<any, any>
         local ctx_ref
+        --- @param ctx morph.Ctx<any, any>
         local function Counter(ctx)
           if ctx.phase == 'mount' then ctx.state = { count = 0 } end
           ctx_ref = ctx
@@ -3455,6 +3434,7 @@ describe('Morph', function()
       with_buf({}, function()
         --- @type morph.Ctx<any, any>
         local ctx_ref
+        --- @param ctx morph.Ctx<any, any>
         local function Counter(ctx)
           if ctx.phase == 'mount' then ctx.state = { count = 0 } end
           ctx_ref = ctx
@@ -3850,11 +3830,8 @@ describe('Morph', function()
             leaked_ctx = ctx
             ctx.state = { show_array = false }
           end
-          if ctx.state.show_array then
-            return { 'item1', ' ', 'item2' }
-          else
-            return 'single string'
-          end
+          if ctx.state.show_array then return { 'item1', ' ', 'item2' } end
+          return 'single string'
         end
 
         r:mount { h(Root) }
@@ -3877,11 +3854,8 @@ describe('Morph', function()
             leaked_ctx = ctx
             ctx.state = { show_array = true }
           end
-          if ctx.state.show_array then
-            return { 'item1', ' ', 'item2' }
-          else
-            return 'single string'
-          end
+          if ctx.state.show_array then return { 'item1', ' ', 'item2' } end
+          return 'single string'
         end
 
         r:mount { h(Root) }
@@ -3911,11 +3885,8 @@ describe('Morph', function()
             leaked_ctx = ctx
             ctx.state = { show_array = false }
           end
-          if ctx.state.show_array then
-            return { 'item1', ' ', 'item2' }
-          else
-            return h(Child)
-          end
+          if ctx.state.show_array then return { 'item1', ' ', 'item2' } end
+          return h(Child)
         end
 
         r:mount { h(Root) }
@@ -3957,11 +3928,8 @@ describe('Morph', function()
             leaked_ctx = ctx
             ctx.state = { show_array = false }
           end
-          if ctx.state.show_array then
-            return { h(ArrayItem) }
-          else
-            return h(Child)
-          end
+          if ctx.state.show_array then return { h(ArrayItem) } end
+          return h(Child)
         end
 
         r:mount { h(Root) }
@@ -3974,15 +3942,9 @@ describe('Morph', function()
 
     it('handles render when buffer is deleted before scheduled update', function()
       local render_error = nil
-      --- @type morph.Ctx<any, any>
-      local leaked_ctx
-
       --- @param ctx morph.Ctx<{}, {}>
       local function App(ctx)
-        if ctx.phase == 'mount' then
-          ctx.state = {}
-          leaked_ctx = ctx
-        end
+        if ctx.phase == 'mount' then ctx.state = {} end
         return 'test'
       end
 
@@ -4270,7 +4232,6 @@ describe('Morph', function()
       -- table.maxn(sparse_from) correctly returns 3
       assert.deep_equal(table.maxn(sparse_from), 3, 'test setup: maxn should be 3')
 
-      --- @diagnostic disable-next-line: assign-type-mismatch
       local changes = levenshtein { from = sparse_from, to = sparse_to }
 
       -- If levenshtein correctly uses table.maxn, it should see elements at indices 1 and 3
@@ -4313,7 +4274,6 @@ describe('Morph', function()
     it('returns true during foldexpr evaluation', function()
       vim.cmd.new()
       local result = nil
-      --- @diagnostic disable-next-line: global-in-non-module
       _G._test_foldexpr_textlock = function()
         result = is_textlock()
         return '0'
@@ -4431,24 +4391,22 @@ end, 100)
     vim.fn.writefile(vim.split(init_content, '\n'), tmpdir .. '/morph_test/init.lua')
     vim.fn.writefile({ '-- original content' }, tmpdir .. '/test.lua')
 
-    vim
-      .system({
-        'nvim',
-        '--headless',
-        tmpdir .. '/test.lua',
-      }, {
-        env = {
-          XDG_CONFIG_HOME = tmpdir,
-          NVIM_APPNAME = 'morph_test',
-        },
-        text = true,
-      })
-      :wait()
+    vim.system({
+      'nvim',
+      '--headless',
+      tmpdir .. '/test.lua',
+    }, {
+      env = {
+        XDG_CONFIG_HOME = tmpdir,
+        NVIM_APPNAME = 'morph_test',
+      },
+      text = true,
+    }):wait()
 
     vim.wait(2000, function() return vim.fn.filereadable(tmpdir .. '/result.txt') == 1 end, 100)
 
     local result = vim.fn.filereadable(tmpdir .. '/result.txt') == 1
-        and vim.fn.readfile(tmpdir .. '/result.txt')[1]
+      and vim.fn.readfile(tmpdir .. '/result.txt')[1]
       or ''
     vim.fn.delete(tmpdir, 'rf')
 
@@ -4509,7 +4467,7 @@ describe('RenderError', function()
       assert.equal(ok, false)
       assert.equal(getmetatable(err) == RenderError, true, 'should be a RenderError object')
       assert.deep_equal(
-        err.render_trace,
+        (err --[[@as morph.RenderError]]).render_trace,
         { 'Root', 'Middle' },
         'render_trace should be string names'
       )
@@ -4776,15 +4734,13 @@ describe('error boundaries', function()
     with_buf({}, function()
       local r = Morph.new(0)
       -- Test without h() wrapper - direct ErrorBoundary
-      local ok, err = pcall(
-        function()
-          r:mount {
-            h(Morph.ErrorBoundary, { fallback = h('text', {}, 'Oops') }, {
-              h(CrashyComponent),
-            }),
-          }
-        end
-      )
+      local ok, err = pcall(function()
+        r:mount {
+          h(Morph.ErrorBoundary, { fallback = h('text', {}, 'Oops') }, {
+            h(CrashyComponent),
+          }),
+        }
+      end)
       assert.equal(ok, true, 'mount should not throw: ' .. tostring(err))
       assert.deep_equal(get_text(), 'Oops')
     end)
@@ -4873,6 +4829,7 @@ describe('error boundaries', function()
     with_buf({}, function()
       local r = Morph.new(0)
       r:mount(h(Morph.ErrorBoundary, {
+        --- @param error_info morph.RenderError
         fallback = function(error_info)
           captured_error = error_info
           return h('text', {}, 'Caught: ' .. error_info.message)
@@ -4902,6 +4859,7 @@ describe('error boundaries', function()
     local function App(ctx)
       ctx.name = 'App'
       return h(Morph.ErrorBoundary, {
+        --- @param error_info morph.RenderError
         fallback = function(error_info)
           captured_error = error_info
           return h('text', {}, 'Caught')
@@ -5030,6 +4988,7 @@ describe('ctx:update during expr mappings', function()
 
       -- A component with state and an expr keymap that calls ctx:update
       -- This reproduces the pattern used by Table pagination.
+      --- @param ctx morph.Ctx<any, any>
       local Component = function(ctx)
         if ctx.phase == 'mount' then ctx.state = { page = 1 } end
         if ctx.phase == 'unmount' then return nil end

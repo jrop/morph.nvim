@@ -1,4 +1,3 @@
----@diagnostic disable: global-in-non-module
 --- Helpers the specs share, on both sides of the child-nvim RPC boundary.
 ---
 --- Each `nv:run` closure is a separate child-side chunk, `string.dump`'d with
@@ -20,8 +19,9 @@ local M = {}
 --- The child-global event sink shared by every `create_event_recorder` handler.
 --- @return spec.util.Event[]
 local function sink()
-  _G.__morph_test_events = _G.__morph_test_events or {}
-  return _G.__morph_test_events
+  local events = _G.__morph_test_events or {} --- @type spec.util.Event[]
+  _G.__morph_test_events = events
+  return events
 end
 
 --- Create a scratch buffer (nofile/wipe/unlisted), optionally with lines,
@@ -34,9 +34,7 @@ function M.scratch_buf(opts)
   vim.bo[bufnr].buftype = 'nofile'
   vim.bo[bufnr].bufhidden = 'wipe'
   vim.bo[bufnr].buflisted = false
-  ---@diagnostic disable-next-line: need-check-nil
   if opts.lines then vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, opts.lines) end
-  ---@diagnostic disable-next-line: need-check-nil
   if opts.focus then vim.api.nvim_set_current_buf(bufnr) end
   return bufnr
 end
@@ -69,7 +67,6 @@ end
 function M.events(opts)
   opts = opts or {}
   local events = sink()
-  ---@diagnostic disable-next-line: need-check-nil
   if opts.clear then _G.__morph_test_events = {} end
   return events
 end
@@ -95,9 +92,9 @@ end
 --- Snapshot every rendered tag's live text and span (plain data for host
 --- asserts), for band-superset assertions in child specs.
 --- @param morph morph.Morph
---- @return table<string, { text: string, start: integer[], stop: integer[] }>
+--- @return table<integer, { text: string, start: integer[], stop: integer[] }>
 function M.tag_snapshot(morph)
-  local out = {}
+  local out = {} --- @type table<integer, { text: string, start: integer[], stop: integer[] }>
   for id in pairs(morph.text_content.extmark_ids_to_tag) do
     local pos = vim.api.nvim_buf_get_extmark_by_id(morph.bufnr, morph.ns, id, { details = true })
     if pos and pos[1] then
@@ -118,9 +115,9 @@ function M.tag_snapshot(morph)
 end
 
 --- Ids whose live text differs between two snapshots (or is new).
---- @param before table<string, { text: string }>
---- @param after table<string, { text: string }>
---- @return string[]
+--- @param before table<integer, { text: string }>
+--- @param after table<integer, { text: string }>
+--- @return integer[]
 function M.changed_tag_ids(before, after)
   local changed = {}
   for id, snap in pairs(after) do

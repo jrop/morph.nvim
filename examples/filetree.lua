@@ -22,17 +22,6 @@ function Path:kind()
   return stat and (stat.type == 'directory' and 'dir' or 'file')
 end
 
-function Path:parts()
-  --- @type string[]
-  local parts = {}
-  local curr = self._path
-  while #curr > 0 and curr ~= '.' and curr ~= '/' do
-    table.insert(parts, 1, vim.fs.basename(curr))
-    curr = vim.fs.dirname(curr)
-  end
-  return parts
-end
-
 function Path:parent()
   local path = vim.fs.dirname(self._path)
   if path == self._path then return end
@@ -132,7 +121,7 @@ local function FsNode(ctx)
 
   local children = {}
   if kind == 'dir' and is_expanded then
-    for _, child in ipairs(tree:children(path)) do
+    for _, child in ipairs(tree:children(path) or {}) do
       table.insert(children, '\n')
       table.insert(
         children,
@@ -156,7 +145,6 @@ local function FsNode(ctx)
         local to_focus
 
         if kind == 'dir' then
-          --- @diagnostic disable-next-line: invert-if
           if is_expanded then
             -- If the directory itself is expanded, then collapse it:
             tree:set_expanded(path, false)
@@ -180,7 +168,7 @@ local function FsNode(ctx)
         local to_focus
         if kind == 'dir' then
           tree:set_expanded(path, true)
-          to_focus = tree:children(path)[1]
+          to_focus = (tree:children(path) or {})[1]
         else
           -- Edit file:
           vim.notify((':edit %s'):format(vim.fs.basename(path._path)))
@@ -237,10 +225,9 @@ local function App(ctx)
       ctx:do_after_render(function()
         local doc = assert(ctx.document)
         local elem = doc:get_element_by_id(('%s-label'):format(to_focus))
-        if elem then
-          local pos = elem.extmark.start
-          vim.api.nvim_win_set_cursor(0, { pos[1] + 1, pos[2] })
-        end
+        if not elem then return end
+        local pos = elem.extmark.start
+        vim.api.nvim_win_set_cursor(0, { pos[1] + 1, pos[2] })
       end)
     end
   end

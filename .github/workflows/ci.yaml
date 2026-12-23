@@ -48,10 +48,10 @@ jobs:
         run: nvl install --frozen
 
       - name: Check Lua formatting
-        run: mise run fmt:check
+        run: nvl run fmt:check
 
       - name: Check for type-errors
-        run: mise run lint
+        run: nvl run lint
 
       - name: Run tests
-        run: mise run test:all
+        run: nvl run test:all

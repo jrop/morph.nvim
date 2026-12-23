@@ -250,6 +250,6 @@ require('jit.p').start('vfl', '/tmp/profile')
 vim.keymap.set('n', '<Leader>S', function()
   require('jit.p').stop()
   vim.cmd.tabnew '/tmp/profile'
-end, { buffer = true })
+end, { buffer = true } --[[@as any]])
 
 Morph.new():mount(h(App))

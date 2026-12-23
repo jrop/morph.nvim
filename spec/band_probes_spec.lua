@@ -1,11 +1,5 @@
 --- @diagnostic disable: assign-type-mismatch
---- @diagnostic disable: duplicate-set-field
---- @diagnostic disable: global-in-non-module
---- @diagnostic disable: inject-field
---- @diagnostic disable: missing-fields
 --- @diagnostic disable: need-check-nil
---- @diagnostic disable: param-type-mismatch
---- @diagnostic disable: undefined-field
 
 --- Changed-rows tests under real input.
 ---

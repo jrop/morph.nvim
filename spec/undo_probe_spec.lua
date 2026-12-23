@@ -1,10 +1,5 @@
 --- @diagnostic disable: assign-type-mismatch
---- @diagnostic disable: global-in-non-module
---- @diagnostic disable: inject-field
---- @diagnostic disable: missing-fields
 --- @diagnostic disable: need-check-nil
---- @diagnostic disable: param-type-mismatch
---- @diagnostic disable: undefined-field
 
 --- Region-aware undo/redo (the undo-probe buffer).
 ---
@@ -875,6 +870,7 @@ describe('region-aware undo', function()
       local Morph = require 'morph'
       local h = Morph.h
 
+      --- @param ctx morph.Ctx<any, any>
       local function App(ctx)
         if ctx.phase == 'mount' then
           ctx.state = { items = { 'one', 'two' } }
@@ -934,6 +930,7 @@ describe('region-aware undo', function()
       local Morph = require 'morph'
       local h = Morph.h
 
+      --- @param ctx morph.Ctx<any, any>
       local function App(ctx)
         if ctx.phase == 'mount' then
           -- Items carry a uid minted at creation: the id must survive text
@@ -1004,6 +1001,7 @@ describe('region-aware undo', function()
       local Morph = require 'morph'
       local h = Morph.h
 
+      --- @param ctx morph.Ctx<any, any>
       local function App(ctx)
         if ctx.phase == 'mount' then
           ctx.state = {
@@ -1014,6 +1012,7 @@ describe('region-aware undo', function()
             },
           }
           -- Chrome stand-in: move the item at `pos` up one slot.
+          --- @param pos integer
           _G.move_up = function(pos)
             local items = vim.deepcopy(ctx.state.items)
             items[pos - 1], items[pos] = items[pos], items[pos - 1]
@@ -1092,6 +1091,7 @@ describe('region-aware undo', function()
       local Morph = require 'morph'
       local h = Morph.h
 
+      --- @param ctx morph.Ctx<any, any>
       local function App(ctx)
         if ctx.phase == 'mount' then
           ctx.state = { items = { 'one', 'two' } }

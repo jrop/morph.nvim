@@ -1,11 +1,5 @@
 --- @diagnostic disable: assign-type-mismatch
---- @diagnostic disable: duplicate-require
---- @diagnostic disable: global-in-non-module
---- @diagnostic disable: inject-field
---- @diagnostic disable: missing-fields
 --- @diagnostic disable: need-check-nil
---- @diagnostic disable: param-type-mismatch
---- @diagnostic disable: undefined-field
 
 local Test = require 'morph.vendor.test'
 local describe, it = Test.describe, Test.it
@@ -270,6 +264,7 @@ describe('readonly regions', function()
       local h = Morph.h
       _G.m = Morph.new(util.scratch_buf { focus = true }, { readonly = true })
       local items = { 'flutastic_wp', 'flutastic_db', 'sql-postgres-1', 'sql-mysql-1' }
+      --- @param ctx morph.Ctx<any, any>
       local function Table(ctx)
         local rows = { h('text', {}, 'NAME  IMAGE  ID  STATUS') }
         for _, item in ipairs(ctx.props.items or {}) do
@@ -293,7 +288,7 @@ describe('readonly regions', function()
             id = 'filter',
             readonly = false,
             on_change = function(e)
-              util.create_event_recorder 'filter'(e)
+              util.create_event_recorder('filter')(e)
               state.filter = e.text
               ctx:update(state)
             end,
@@ -812,7 +807,9 @@ describe('readonly regions (in-process)', function()
   local h = Morph.h
   local Pos00 = Morph.Pos00
 
-  local function get_text() return vim.iter(vim.api.nvim_buf_get_lines(0, 0, -1, true)):join '\n' end
+  local function get_text()
+    return vim.iter(vim.api.nvim_buf_get_lines(0, 0, -1, true)):join '\n'
+  end
 
   it('reverts a programmatic edit inside a readonly region', function()
     util.with_buf(nil, function()

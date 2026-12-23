@@ -1,7 +1,7 @@
 --- Headless benchmarks for morph's change-detection pipeline.
 ---
---- Run with `mise run bench`, or filter groups with
---- `mise run bench -- diff` (substring match on the group name). Each case
+--- Run with `nvl run bench`, or filter groups with
+--- `nvl run bench -- diff` (substring match on the group name). Each case
 --- prints ms/op; read the numbers as trends, not absolutes -- compare only
 --- runs from the same machine and nvim version.
 ---
@@ -76,7 +76,7 @@ groups.changed_rows = function()
     -- line either way.
     for _, pos in ipairs { 1, math.floor(n / 2), n } do
       local edited = copy_lines(base)
-      edited[pos] = edited[pos] .. '!'
+      edited[pos] = assert(edited[pos]) .. '!'
       bench(
         ('1-line edit at row %d (%d lines)'):format(pos, n),
         50,
@@ -107,7 +107,7 @@ groups.drain = function()
   vim.bo[buf].bufhidden = 'wipe'
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, base)
   local edited = copy_lines(base)
-  edited[math.floor(n / 2)] = edited[math.floor(n / 2)] .. '!'
+  edited[math.floor(n / 2)] = assert(edited[math.floor(n / 2)]) .. '!'
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, edited)
 
   bench(('get_lines + diff (%d lines)'):format(n), 20, function()
@@ -128,7 +128,7 @@ groups.patch_lines = function()
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, base)
 
   local changed = copy_lines(base)
-  changed[math.floor(n / 2)] = changed[math.floor(n / 2)] .. '!'
+  changed[math.floor(n / 2)] = assert(changed[math.floor(n / 2)]) .. '!'
   bench(
     ('patch 1-line change (%d lines)'):format(n),
     20,
@@ -181,7 +181,6 @@ end
 -- An omitted or empty filter runs every group.
 --- @type string[]
 local filters = _G.arg or {}
----@diagnostic disable-next-line: call-non-callable -- the stub disagrees; vim.version is callable at runtime
 print(('morph benches -- nvim %s'):format(tostring(vim.version())))
 for name, fn in pairs(groups) do
   local wanted = #filters == 0

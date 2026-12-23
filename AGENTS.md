@@ -6,18 +6,19 @@ When asked to add a feature, start with adding a failing test, then the feature.
 
 ## Build/Lint/Test Commands
 
-- `mise run ci` - `fmt:check` → `lint` → `test:all`
-- `mise run lint` - Typecheck with emmylua_check (warnings are errors)
-- `mise run fmt` - Format code with stylua
-- `mise run fmt:check` - Check code formatting
-- `mise run test` - Run the specs against Neovim 0.12.5
-- `mise run test:all` - Run the specs against 0.10.4, 0.11.7, 0.12.5, and
+- `nvl run ci` - `fmt:check` → `lint` → `test:all`
+- `nvl run lint` - Typecheck with `nvl check`. It skips the hidden folder
+  `spec/.types/`, whose fixtures carry deliberate errors:
+  `spec/types_spec.lua` checks them as their own project
+- `nvl run fmt` - Format code with `nvl fmt`
+- `nvl run fmt:check` - Check code formatting
+- `nvl run test` - Run the specs against Neovim 0.12.5
+- `nvl run test:all` - Run the specs against 0.10.4, 0.11.7, 0.12.5, and
   nightly
-- `mise run test:version [--coverage] <version>` - Run the specs against one
-  Neovim version, which mise installs first (`nightly` is refreshed when its
-  tag moves)
-- `mise run test:coverage` - Run the 0.12.5 specs with line coverage
-- `mise run bench` - Run the headless benchmarks
+- `nvl run --neovim <version> test` - Run the specs against one
+  Neovim version, which `nvl` installs first
+- `nvl run test:coverage` - Run the 0.12.5 specs with line coverage
+- `nvl run bench` - Run the headless benchmarks
 
 The specs run on test.nvim's own runner, so the suite needs no Lua, luarocks,
 or busted install. Run one spec file, or narrow by case name (a plain substring
@@ -41,7 +42,7 @@ dependency, so no release or artifact includes it.
 
 `lua/morph/vendor/test.lua` is test.nvim (spec API, assertions, child-nvim RPC
 harness, runner, and coverage), vendored by nvelope from
-`nvelope.json`. The file is generated and stylua-ignored, so change the pin
+`nvelope.json`. The file is generated and `nvl fmt` skips it, so change the pin
 and run `nvl install` rather than editing it.
 
 Specs import the spec API from it, i.e., `describe`, `it`, the hooks, and
@@ -195,7 +196,7 @@ the child-nvim mode since it exercises the real autocmd path end to end.
 - LuaJIT, do **NOT** use goto
 
 ### Formatting
-- Use stylua with 2-space indentation, 100 char column width
+- Use `nvl fmt`: 2-space indentation, 100 char column width
 - Prefer single quotes, auto-prefer single quotes
 - No call parentheses for simple statements
 - Collapse simple statements always

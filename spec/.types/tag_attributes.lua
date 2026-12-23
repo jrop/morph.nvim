@@ -11,4 +11,4 @@ local attrs = { id = 'query' }
 local _id = attrs.id
 
 --- @type morph.TagAttributes
-local _bad = { id = 1 } -- expect: assign-type-mismatch, assign-type-mismatch
+local _bad = { id = 1 } -- expect: assign-type-mismatch

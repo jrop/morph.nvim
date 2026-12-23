@@ -333,9 +333,9 @@ function Image:_project(screen)
   end
   local upload = self.upload
   local current = upload
-      and upload.clears == clears
-      and Source.same(upload.source, self.source)
-      and upload
+    and upload.clears == clears
+    and Source.same(upload.source, self.source)
+    and upload
     or nil
   if next(slots) == nil then
     -- Keep pixels that are still current, so scrolling back needs only a put.

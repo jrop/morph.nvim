@@ -51,7 +51,7 @@ local function banner_path()
   local readme = vim.fs.joinpath(root, 'README.md')
   if not vim.uv.fs_stat(readme) then return nil end
 
-  local line = vim.iter(io.lines(readme)):find(function(l) return l:match '^!%[' end)
+  local line = vim.iter(io.lines(readme)):find(function(l) return l and l:match '^!%[' end)
   local base = line and line:match '^!%[[^%]]*%]%(%./?(.-)%)'
   if not base then return nil end
 
@@ -148,6 +148,7 @@ local function App(ctx)
         ['<CR>'] = function()
           state.count = math.max(0, state.count - 1)
           ctx:refresh()
+          return ''
         end,
       },
     }, { ' - ' }),
@@ -158,6 +159,7 @@ local function App(ctx)
         ['<CR>'] = function()
           state.count = state.count + 1
           ctx:refresh()
+          return ''
         end,
       },
     }, { ' + ' }),

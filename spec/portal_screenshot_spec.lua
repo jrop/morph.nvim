@@ -1,7 +1,4 @@
---- @diagnostic disable: global-in-non-module
 --- @diagnostic disable: need-check-nil
---- @diagnostic disable: param-type-mismatch
---- @diagnostic disable: undefined-field
 
 --- Portal screen-snapshot test.
 --- Spawns a child nvim, mounts a Portal component with a parent that renders
@@ -628,6 +625,7 @@ describe('Portal screenshot', function()
         'I am parent',
         h(Portal, {
           bufnr = portal_buf,
+          --- @param bufnr integer
           on_buf_create = function(bufnr, _document)
             callback_fired = true
             received_bufnr = bufnr
@@ -640,15 +638,13 @@ describe('Portal screenshot', function()
       _G._test_expected_bufnr = portal_buf
     end)
 
-    local result = nv:run(
-      function()
-        return {
-          fired = _G._test_callback_fired,
-          received = _G._test_received_bufnr,
-          expected = _G._test_expected_bufnr,
-        }
-      end
-    )
+    local result = nv:run(function()
+      return {
+        fired = _G._test_callback_fired,
+        received = _G._test_received_bufnr,
+        expected = _G._test_expected_bufnr,
+      }
+    end)
     assert.equal(result.fired, true)
     assert.equal(result.received, result.expected)
   end)
