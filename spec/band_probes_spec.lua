@@ -50,6 +50,7 @@ describe('changed rows', function()
         'Row three',
       }
       util.drain(100)
+      --- @type function
       local orig = _G.m._revert_violation
       _G.m._revert_violation = function(...)
         _G.reverts = (_G.reverts or 0) + 1
@@ -91,6 +92,7 @@ describe('changed rows', function()
   --- Every genuinely changed tag must intersect the band's rows.
   local function assert_band_covers_changes(result)
     assert.ok(result.band, 'guard recorded no band for the burst')
+    --- @type integer, integer
     local top, bottom = result.band[1], result.band[2]
     for _, id in ipairs(result.changed) do
       local snap = result.after[id]
@@ -101,7 +103,7 @@ describe('changed rows', function()
         ('changed tag "%s" (rows %d..%d) outside band %d..%d'):format(
           id,
           snap.start[1],
-          snap.stop[1],
+          assert(snap.stop[1]),
           top,
           bottom
         )

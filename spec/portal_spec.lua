@@ -23,9 +23,9 @@ describe('Portal', function()
     local source_buf = create_test_buffer()
     local first, second = create_test_buffer(), create_test_buffer()
     local created = {}
-    --- @type morph.Ctx<any, any>
+    --- @type morph.Ctx<{}, { bufnr: integer }>
     local app
-    --- @param ctx morph.Ctx<any, any>
+    --- @param ctx morph.Ctx<{}, { bufnr: integer }>
     local function App(ctx)
       if ctx.phase == 'mount' then ctx.state = { bufnr = first } end
       app = ctx
@@ -150,7 +150,7 @@ describe('Portal', function()
     local portal_buf = create_test_buffer()
 
     -- Create a custom component to test nesting
-    --- @param ctx morph.Ctx<any, any>
+    --- @param ctx morph.Ctx<{}, {}>
     local function CustomComponent(ctx)
       -- Splicing ctx.children nests a tree one level deep; the reconciler
       -- flattens it, but the Tree alias only models one level, so assert it.
@@ -217,9 +217,9 @@ describe('Portal', function()
     local portal_buf = create_test_buffer()
 
     local state = { text = 'v1' }
-    --- @type morph.Ctx<any, any>
+    --- @type morph.Ctx<{}, { text: string }>
     local app_ctx
-    --- @param ctx morph.Ctx<any, any>
+    --- @param ctx morph.Ctx<{}, { text: string }>
     local function App(ctx)
       if ctx.phase == 'mount' then app_ctx = ctx end
       return h(Portal, { bufnr = portal_buf }, h('text', {}, { state.text }))

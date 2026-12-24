@@ -9,7 +9,7 @@
   "dev_dependencies": {
     "test": {
       "entry": "test",
-      "ref": "v0.4.8",
+      "ref": "v0.4.11",
       "repo": "jrop/test.nvim"
     }
   },

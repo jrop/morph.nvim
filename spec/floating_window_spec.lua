@@ -52,11 +52,11 @@ local CFG = { relative = 'editor', row = 1, col = 1, width = 40, height = 10 }
 --- tests drive open/close transitions, with optional on_closed passthrough.
 --- @param initial_open boolean
 --- @param on_closed? fun()
---- @return fun(ctx: morph.Ctx<any, any>) App
---- @return morph.Ctx<any, any>[] box
+--- @return fun(ctx: morph.Ctx<{}, { open: boolean }>) App
+--- @return morph.Ctx<{}, { open: boolean }>[] box
 local function float_app(initial_open, on_closed)
   local box = {}
-  --- @param ctx morph.Ctx<any, any>
+  --- @param ctx morph.Ctx<{}, { open: boolean }>
   local function App(ctx)
     if ctx.phase == 'mount' then ctx.state = { open = initial_open } end
     box[1] = ctx
@@ -256,7 +256,7 @@ describe('FloatingWindow', function()
 
   it('applies a changed config to the float that is already open', function()
     local box = {}
-    --- @param ctx morph.Ctx<any, any>
+    --- @param ctx morph.Ctx<{}, { width: integer }>
     local function App(ctx)
       if ctx.phase == 'mount' then ctx.state = { width = 40 } end
       box[1] = ctx
@@ -332,7 +332,8 @@ describe('FloatingWindow', function()
     vim.api.nvim_win_set_cursor(original_win, { 2, 2 })
 
     local fired = 0
-    local fire_win, fire_mode, fire_floats
+    local fire_win, fire_floats
+    local fire_mode --- @type string?
 
     local App, box = float_app(true, function()
       fired = fired + 1
@@ -484,9 +485,8 @@ describe('FloatingWindow nested open from on_closed', function()
       local util = dofile 'spec/util.lua'
       _G.m = Morph.new(util.scratch_buf { focus = true })
       _G.b_buf = nil
-      --- @type morph.Ctx<any, any>
-      _G.app = nil --[[@as any]]
-      --- @param ctx morph.Ctx<any, any>
+      _G.app = nil
+      --- @param ctx morph.Ctx<{}, { show_a: boolean, show_b?: boolean }>
       local function App(ctx)
         if ctx.phase == 'mount' then
           ctx.state = { show_a = true, show_b = false }
@@ -554,7 +554,9 @@ describe('FloatingWindow nested open from on_closed', function()
     -- run string.dumps its callback into the child nvim, so a host-side
     -- local could not carry the ctx across.
     nv:run(function()
-      (_G.app --[[@as morph.Ctx<any, any>]]):update { show_a = false }
+      (_G.app --[[@as morph.Ctx<{}, { show_a: boolean, show_b?: boolean }>]]):update {
+        show_a = false,
+      }
     end)
 
     -- Real input into B: must land in B's buffer iff B entered insert mode.
@@ -572,8 +574,10 @@ describe('FloatingWindow nested open from on_closed', function()
     assert.equal(b_ready, true, 'second float never became editable in insert mode')
     nv:input 'w'
 
+    --- @type integer?
     local b_buf = nv:run(function() return _G.b_buf end)
     local lines = nv:run(function()
+      --- @type integer?
       local b = _G.b_buf
       if not (b and vim.api.nvim_buf_is_valid(b)) then return {} end
       return vim.api.nvim_buf_get_lines(b, 0, -1, false)
@@ -601,7 +605,7 @@ describe('FloatingWindow mode restore on close', function()
       local util = dofile 'spec/util.lua'
       util.scratch_buf { focus = true, lines = { 'hello world' } }
       _G.closed = 0
-      --- @param ctx morph.Ctx<any, any>
+      --- @param ctx morph.Ctx<{}, { open: boolean }>
       local function App(ctx)
         if ctx.phase == 'mount' then
           ctx.state = { open = false }

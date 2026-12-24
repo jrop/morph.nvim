@@ -103,7 +103,7 @@
 --- A tag is the result of calling h(...): a recipe for creating an element.
 --- @class morph.Tag
 --- @field kind 'tag'
---- @field name string | morph.Component<any, any>
+--- @field name string | morph.Component<unknown, unknown>
 --- @field attributes morph.TagAttributes
 --- @field children morph.Tree
 --- @field parent? morph.Tag Enclosing tag recorded at render time; the guard
@@ -112,7 +112,7 @@
 ---   every tag's marks to one point, so bounds-containment would let a
 ---   destroyed editable sibling "explain" a destroyed readonly tag.
 --- @field literal? boolean True on the implicit tag wrapping a bare literal
---- @field private ctx? morph.Ctx<any, any>
+--- @field private ctx? morph.Ctx<unknown, unknown>
 --- @field private curr_text? string
 --- @field private readonly? boolean
 --- @field private stamp? string Hex sequence id minted by the reconciler and
@@ -191,12 +191,14 @@ end
 
 --- @class morph.H
 --- @field [string] fun(attributes?: morph.TagAttributes, children?: morph.Tree): morph.Tag
---- @overload fun(name: string | morph.Component<any, any>, attributes?: morph.TagAttributes, children?: morph.Tree): morph.Tag
+--- @overload fun(name: string, attributes?: morph.TagAttributes, children?: morph.Tree): morph.Tag
+--- @overload fun<TProps, TState>(name: morph.Component<TProps, TState>, attributes?: TProps & morph.TagAttributes, children?: morph.Tree): morph.Tag
 
 --- @type morph.H
 local h = setmetatable({}, {
   -- h('text', attrs, children) - create a tag directly
-  --- @param name string|morph.Component<any, any>
+  --- @generic TProps, TState
+  --- @param name string|morph.Component<TProps, TState>
   --- @param attributes? morph.TagAttributes
   --- @param children? morph.Tree
   __call = function(_, name, attributes, children)
@@ -433,7 +435,7 @@ function Extmark.new(bufnr, ns, start, stop, opts)
     for k, v in next, opts do
       -- Caller opts may override any keyset field; the dynamic key defeats
       -- per-field checking, so the value is trusted as-is.
-      extmark_opts[k] = v --[[@as any]]
+      extmark_opts[k] = v
     end
   end
 
@@ -536,7 +538,7 @@ end
 --- @field props TProps
 --- @field state? TState
 --- @field children morph.Tree
---- @field private on_change? fun(): any
+--- @field private on_change? fun()
 --- @field private prev_rendered_children? morph.Tree
 --- @field private _register_after_render_callback? fun(cb: function)
 local Ctx = {}
@@ -600,9 +602,10 @@ end
 --- then falls back to a default error UI.
 --- @return morph.Tree
 function Ctx:build_error_fallback()
-  local boundary = self --[[@as any]]
+  local boundary = self --[[@as unknown]]
+  --- @cast boundary morph.Ctx<morph.ErrorBoundaryProps, morph.ErrorBoundaryState>
   local fallback = boundary.props.fallback
-  local render_error = boundary.state.error --- @type morph.RenderError
+  local render_error = assert(boundary.state).error --[[@as morph.RenderError]]
   if type(fallback) == 'function' then return fallback(render_error) end
   if fallback ~= nil then return fallback end
 
@@ -691,12 +694,13 @@ end
 --- @field private changedtick? integer -- buffer tick recorded after we last synced text_content.lines
 --- @field private changing boolean
 --- @field private textlock boolean
---- @field private original_keymaps table<string, table<string, any>>
+--- @field private original_keymaps table<string, table<string, vim.api.keyset.get_keymap>>
 --- @field private text_content morph.MorphTextState
 --- @field private cleanup_hooks function[]
 --- @field private buf_watcher morph.BufWatcher? -- Created lazily
 --- @field private reconciler? morph.Reconciler -- mount-scoped reconciliation, set by mount()
 --- @field private readonly_default? boolean -- renderer-level readonly default (nil = unlocked)
+--- @field private nowait boolean -- whether key handlers' mappings set `nowait`
 --- @field private last_tree? morph.Tree -- last tree passed to :render (static revert source)
 --- @field private probe? morph.Probe -- hidden region-text buffer owning region undo/redo
 --- @field private _probe_cmdline_autocmd? integer -- CmdlineLeave handler id for ex-command interception
@@ -715,7 +719,7 @@ Morph.__index = Morph
 --- @field document morph.Morph The renderer instance this mount renders into
 --- @field tree morph.Tree The root tree passed to mount; rerenders re-reconcile against it
 --- @field old_tree morph.Tree? The last tree this mount reconciled (nil until the first render)
---- @field trace morph.Ctx<any, any>[] Component ancestry stack, feeding RenderError traces
+--- @field trace morph.Ctx<unknown, unknown>[] Component ancestry stack, feeding RenderError traces
 --- @field after_render_callbacks function[] Queued ctx:do_after_render callbacks
 --- @field debounce_ms integer Resolved debounce for this mount (0 = synchronous)
 --- @field debounce_timer table? Pending maxWait debounce timer
@@ -818,7 +822,7 @@ function Reconciler:_unmount_tree(old_tree)
     self:_unmount_tree((old_tree --[[@as morph.Tag]]).children)
   elseif node_type == 'component' then
     local tag = old_tree --[[@as morph.Tag]]
-    local Component = tag.name --[[@as morph.Component<any, any>]]
+    local Component = tag.name --[[@as morph.Component<unknown, unknown>]]
 
     -- Skip if already unmounted (a prior unmount error can leave old_tree stale).
     if not tag.ctx then return end
@@ -864,8 +868,11 @@ function Reconciler:reconcile(old_tree, new_tree)
   if new_type == 'tag' then
     local new_tag = new_tree --[[@as morph.Tag]]
     local old_children = (old_type == new_type) and (old_tree --[[@as morph.Tag]]).children or nil
-    local rendered =
-      h(new_tag.name, new_tag.attributes, self:reconcile(old_children, new_tag.children))
+    local rendered = h(
+      new_tag.name --[[@as string]],
+      new_tag.attributes,
+      self:reconcile(old_children, new_tag.children)
+    )
     -- Identity is a value: a hex id minted on mount and copied along matches.
     -- It lives on the app-side node (the graph the next diff sees); the
     -- wrapper mirrors it for the probe.
@@ -956,10 +963,10 @@ end
 --- @param old_tree morph.Tree
 --- @param new_tag morph.Tag
 function Reconciler:reconcile_component(old_tree, new_tag)
-  local Component = new_tag.name --[[@as morph.Component<any, any>]]
+  local Component = new_tag.name --[[@as morph.Component<unknown, unknown>]]
 
   -- Try to reuse existing context from old tree
-  local ctx
+  local ctx --- @type morph.Ctx<unknown, unknown>?
   local old_type = tree_kind(old_tree)
   if old_type == 'component' then
     local old_tag = old_tree --[[@as morph.Tag]]
@@ -975,7 +982,8 @@ function Reconciler:reconcile_component(old_tree, new_tag)
   if ctx then
     ctx.phase = 'update'
   else
-    ctx = Ctx.new(self.document.bufnr, self.document, new_tag.attributes, nil, new_tag.children)
+    local props = new_tag.attributes --[[@as unknown]]
+    ctx = Ctx.new(self.document.bufnr, self.document, props, nil, new_tag.children)
   end
 
   -- Set the name before calling Component so ctx.name is populated if it
@@ -1006,14 +1014,14 @@ function Reconciler:reconcile_component(old_tree, new_tag)
   if Component == Morph.ErrorBoundary then
     local ok, res = pcall(self.reconcile, self, ctx.prev_rendered_children, rendered_children)
     if not ok then
-      --- @diagnostic disable: need-check-nil
-      ctx.state.has_error = true
+      local state = ctx.state --[[@as morph.ErrorBoundaryState]]
+      state.has_error = true
       local is_render_error = getmetatable(res) == RenderError
       -- The short-circuits below only read RenderError fields after the
       -- metatable check proved the shape; the cast records that for the
       -- analyzer, which cannot narrow through getmetatable.
       local render_error = res --[[@as morph.RenderError]]
-      ctx.state.error = {
+      state.error = {
         message = is_render_error and render_error.message or tostring(res),
         component_name = is_render_error and render_error.component_name or '',
         phase = is_render_error and render_error.phase or '',
@@ -1021,7 +1029,6 @@ function Reconciler:reconcile_component(old_tree, new_tag)
       }
       rendered_children = ctx:build_error_fallback()
       result = self:reconcile(ctx.prev_rendered_children, rendered_children)
-      --- @diagnostic enable: need-check-nil
     else
       result = res
     end
@@ -1205,7 +1212,7 @@ local function levenshtein(opts)
   -- comparing the cell values, since variable costs make a cheaper path
   -- invisible in the values alone. Ties prefer delete > add > change, so
   -- removing 'b' from ['a','b'] deletes it rather than substituting it.
-  local changes = {} --- @type morph.LevenshteinChange<any>[]
+  local changes = {} --- @type morph.LevenshteinChange<T>[]
   local i, j = m, n
 
   while i > 0 or j > 0 do
@@ -1223,14 +1230,17 @@ local function levenshtein(opts)
 
     -- Choose operation with priority: delete > add > diagonal (change/keep)
     if can_delete then
-      table.insert(changes, { kind = 'delete', item = from[i], index = i })
+      table.insert(changes, { kind = 'delete', item = from[i] --[[@as T]], index = i })
       i = i - 1
     elseif can_add then
-      table.insert(changes, { kind = 'add', item = to[j], index = i + 1 })
+      table.insert(changes, { kind = 'add', item = to[j] --[[@as T]], index = i + 1 })
       j = j - 1
     elseif can_diag then
       if not are_any_equal or from[i] ~= to[j] then
-        table.insert(changes, { kind = 'change', from = from[i], to = to[j], index = i })
+        table.insert(
+          changes,
+          { kind = 'change', from = from[i] --[[@as T]], to = to[j] --[[@as T]], index = i }
+        )
       end
       i, j = i - 1, j - 1
     else
@@ -1250,7 +1260,7 @@ end
 
 --- Convert a tree to an array of lines, optionally calling on_tag for each tag.
 --- This is the core "rendering" logic that flattens the tree into text.
---- @param opts { tree: morph.Tree, readonly_default?: boolean, on_tag?: fun(tag: morph.Tag, start0: morph.Pos00, stop0: morph.Pos00): any }
+--- @param opts { tree: morph.Tree, readonly_default?: boolean, on_tag?: fun(tag: morph.Tag, start0: morph.Pos00, stop0: morph.Pos00) }
 --- @return string[]
 function Morph.markup_to_lines(opts)
   local lines = {} --- @type string[]
@@ -1361,7 +1371,7 @@ function Morph.markup_to_lines(opts)
       if opts.on_tag then opts.on_tag(tag, start0, stop0) end
     elseif node_type == 'component' then
       local tag = node --[[@as morph.Tag]]
-      local Component = tag.name --[[@as morph.Component<any, any>]]
+      local Component = tag.name --[[@as morph.Component<unknown, unknown>]]
       local ctx = Ctx.new(nil, nil, tag.attributes, nil, tag.children)
 
       local start0 = Pos00.new(curr_line1 - 1, curr_col1 - 1)
@@ -1506,6 +1516,7 @@ function Morph.patch_lines(bufnr, old_lines, new_lines, opts)
   -- balloon its O(n^2) cost; most tree-view edits are localised.
   local prefix, suffix = trim_common_edges(old_lines, new_lines)
 
+  --- @type morph.LevenshteinChange<string>[]
   local line_changes = levenshtein {
     from = middle_lines(old_lines, prefix, suffix),
     to = middle_lines(new_lines, prefix, suffix),
@@ -1543,9 +1554,7 @@ function Morph.patch_lines(bufnr, old_lines, new_lines, opts)
       --- @cast change morph.LevenshteinChangeChange<string>
       -- For changed lines, do character-level diffing for minimal edits
       local char_changes = levenshtein {
-        --- @diagnostic disable-next-line: param-type-mismatch
         from = vim.split(change.from, ''),
-        --- @diagnostic disable-next-line: param-type-mismatch
         to = vim.split(change.to, ''),
       }
 
@@ -1622,8 +1631,9 @@ end
 local function restore_buffer_keymaps(self)
   for _, keymap in ipairs(KEYMAP_MODES) do
     for _, map in ipairs(vim.api.nvim_buf_get_keymap(self.bufnr, keymap.mode)) do
+      local opts = { buffer = self.bufnr } --[[@as vim.keymap.del.Opts]]
       --- @diagnostic disable-next-line: param-type-mismatch
-      pcall(vim.keymap.del, keymap.mode, map.lhs, { buffer = self.bufnr } --[[@as any]])
+      pcall(vim.keymap.del, keymap.mode, map.lhs, opts)
     end
     for _, map in pairs(self.original_keymaps[keymap.mode] or {}) do
       -- Wrap mapset in nvim_buf_call to ensure buffer-local maps are restored
@@ -1646,8 +1656,13 @@ end
 --- region-aware: traversal keys route through a hidden probe buffer and govern
 --- only the editable regions, while app chrome renders stay independent of
 --- history.
+---
+--- `nowait` sets that option on the mapping of every key handler, so a handler
+--- for `d` runs at once even when a global mapping, such as `ds`, starts with
+--- its key. It waits only when the app also handles `ds`. Defaults to true.
 --- @class (exact) morph.NewOpts
 --- @field ["readonly"] boolean?
+--- @field nowait? boolean
 
 --- Create a new Morph instance bound to a buffer.
 --- @param bufnr integer? Buffer number (nil or 0 means current buffer)
@@ -1658,6 +1673,7 @@ function Morph.new(bufnr, opts)
   if bufnr == nil or bufnr == 0 then bufnr = vim.api.nvim_get_current_buf() end
 
   -- Each buffer gets its own namespace for extmarks
+  --- @type { _renderer_ns?: integer }
   local buffer_vars = assert(vim.b[bufnr])
   if buffer_vars._renderer_ns == nil then
     buffer_vars._renderer_ns = vim.api.nvim_create_namespace('morph:' .. tostring(bufnr))
@@ -1669,6 +1685,7 @@ function Morph.new(bufnr, opts)
     -- Renderer-level readonly default: when true, every tag without an
     -- explicit readonly attribute is locked (readonly = false carves holes).
     readonly_default = init_opts.readonly,
+    nowait = init_opts.nowait ~= false,
     -- nil means "no snapshot is proven current": the first render fetches.
     changedtick = nil,
     changing = false,
@@ -1682,7 +1699,7 @@ function Morph.new(bufnr, opts)
     cleanup_hooks = {},
     buf_watcher = nil, -- Created lazily in _ensure_buf_watcher()
     reconciler = nil, -- Created by mount()
-  } --[[@as any]], Morph)
+  } --[[@as morph.Morph]], Morph)
 
   -- Snapshot all buffer-local keymaps so we can restore them before each render
   for _, keymap in ipairs(KEYMAP_MODES) do
@@ -1716,7 +1733,7 @@ end
 -- seam-gravity rules, refresh probe bookkeeping, and reinstall keymaps.
 
 --- An extmark queued for creation after the buffer text is patched.
---- @alias morph.PendingExtmark { tag: morph.Tag, start: morph.Pos00, stop: morph.Pos00, opts: any }
+--- @alias morph.PendingExtmark { tag: morph.Tag, start: morph.Pos00, stop: morph.Pos00, opts: vim.api.keyset.set_extmark }
 
 --- Set the boundary gravity of editable spans that touch. At a seam between
 --- two adjacent editable spans a keystroke must land in exactly one: an
@@ -1780,6 +1797,8 @@ function Morph:render(tree)
   local pending_extmarks = {} --- @type morph.PendingExtmark[]
   -- Every resolved-editable tag, in render order: the probe's regions.
   local probe_regions = {} --- @type morph.Tag[]
+  -- Every key that some tag handles, in every mode.
+  local handled_keys = {} --- @type { mode: string, lhs: string }[]
 
   -- Clear all buffer-local keymaps, then restore originals
   restore_buffer_keymaps(self)
@@ -1820,23 +1839,36 @@ function Morph:render(tree)
         opts = extmark_opts,
       })
 
-      -- Register keymaps for any mode handlers (imap, nmap, vmap, xmap, omap)
       for _, keymap in ipairs(KEYMAP_MODES) do
         for lhs, _ in pairs(tag.attributes[keymap.attr] or {}) do
-          vim.keymap.set(keymap.mode, lhs, function()
-            local result = self:_dispatch_keypress(keymap.mode, lhs)
-
-            -- '' swallows the keypress; normal mode needs the g@ no-op trick.
-            if result == '' and keymap.mode ~= 'i' then
-              vim.go.operatorfunc = 'v:lua.MorphOpFuncNoop'
-              return 'g@ '
-            end
-            return result
-          end, { buffer = self.bufnr, expr = true, replace_keycodes = true } --[[@as any]])
+          table.insert(handled_keys, { mode = keymap.mode, lhs = lhs })
         end
       end
     end,
   }
+
+  -- Neovim tries the newest mapping first, and `nowait` runs a complete match
+  -- as soon as it is found. Shorter keys go in first, so that `ds` is found
+  -- before `d` and `d` waits for it.
+  table.sort(handled_keys, function(a, b) return #a.lhs < #b.lhs end)
+  for _, key in ipairs(handled_keys) do
+    local mode, lhs = key.mode, key.lhs
+    vim.keymap.set(mode, lhs, function()
+      local result = self:_dispatch_keypress(mode, lhs)
+
+      -- '' swallows the keypress; normal mode needs the g@ no-op trick.
+      if result == '' and mode ~= 'i' then
+        vim.go.operatorfunc = 'v:lua.MorphOpFuncNoop'
+        return 'g@ '
+      end
+      return result
+    end, {
+      buffer = self.bufnr,
+      expr = true,
+      nowait = self.nowait,
+      replace_keycodes = true,
+    } --[[@as vim.keymap.set.Opts]])
+  end
 
   -- Buffers always have one line, so an empty tree yields { '' }.
   if #lines == 0 then lines = { '' } end
@@ -2068,6 +2100,7 @@ function _G.MorphOpFuncNoop() end
 --- Returns the key to execute, or '' to swallow the keypress.
 --- @param mode string
 --- @param lhs string
+--- @return string?
 function Morph:_dispatch_keypress(mode, lhs)
   local cursor = vim.api.nvim_win_get_cursor(0)
   local pos0 = { cursor[1] - 1, cursor[2] } --- @type [integer, integer]
@@ -2078,8 +2111,10 @@ function Morph:_dispatch_keypress(mode, lhs)
   -- Dispatch to handlers, bubbling up until one handles it
   local should_cancel = false
   for _, elem in ipairs(elements) do
+    --- @type unknown
     local handler = vim.tbl_get(elem.attributes, mode .. 'map', lhs)
     if vim.is_callable(handler) then
+      --- @cast handler fun(event: table): string?
       local event = { tag = elem, mode = mode, lhs = lhs, bubble_up = true }
       local result = handler(event)
 
@@ -2275,6 +2310,7 @@ end
 --- @param stop morph.Pos00
 function Morph:_flash_readonly(start, stop)
   pcall(function()
+    --- @type { range: function }
     local hl = vim.hl or vim.highlight
     local ns = vim.api.nvim_create_namespace('morph_flash_' .. self.bufnr)
     hl.range(self.bufnr, ns, 'Search', { start[1], start[2] }, { stop[1], stop[2] }, {
@@ -2735,7 +2771,7 @@ local TRAVERSALS = {
 --- back rather than traversing the main buffer's chrome-contaminated tree.
 --- Called after `restore_buffer_keymaps`, which wipes buffer keymaps each render.
 function Morph:_install_probe_keymaps()
-  local opts = { buffer = self.bufnr, nowait = true, silent = true } --[[@as any]]
+  local opts = { buffer = self.bufnr, nowait = true, silent = true } --[[@as vim.keymap.set.Opts]]
   local traversal_keys = { u = 'undo', ['g-'] = 'undo', ['<C-r>'] = 'redo', ['g+'] = 'redo' }
   for lhs, direction in pairs(traversal_keys) do
     vim.keymap.set('n', lhs, function() self:_probe_traverse(direction) end, opts)
@@ -2943,8 +2979,17 @@ end
 -- Catches descendant render errors and shows a fallback; reconcile_component
 -- (Part III) gives it that special treatment.
 
+--- @class morph.ErrorBoundaryProps
+--- @field fallback? morph.Tree|fun(err: morph.RenderError): morph.Tree
+
+--- @class morph.ErrorBoundaryState
+--- @field has_error boolean
+--- @field error? morph.RenderError
+
 --- React-style error boundary that catches render errors in its children
 --- and displays a fallback UI instead of crashing the entire render tree.
+--- @param ctx morph.Ctx<morph.ErrorBoundaryProps, morph.ErrorBoundaryState>
+--- @return morph.Tree
 Morph.ErrorBoundary = function(ctx)
   ctx.name = 'ErrorBoundary'
   if ctx.phase == 'mount' then ctx.state = { has_error = false, error = nil } end
@@ -2967,7 +3012,7 @@ end
 
 --- @class morph.PortalProps
 --- @field bufnr integer
---- @field on_buf_create? fun(bufnr: integer, document: morph.Morph): any
+--- @field on_buf_create? fun(bufnr: integer, document: morph.Morph)
 
 --- Portal component: Renders children to a different buffer (like React portals)
 --- @param ctx morph.Ctx<morph.PortalProps, { document: morph.Morph, update?: fun(children: morph.Tree?) }>
@@ -2975,16 +3020,17 @@ function Morph.Portal(ctx)
   --- Mount the children into `bufnr` through a fresh inner document.
   --- @param bufnr integer
   local function mount_into(bufnr)
-    -- Forward the enclosing renderer's readonly default so locked-by-default
-    -- apps stay locked inside portals.
+    -- Forward the enclosing renderer's options, so that a locked-by-default app
+    -- stays locked inside portals, and its keys wait there as they do outside.
     local outer = ctx.document
-    local document = Morph.new(bufnr, { readonly = outer and outer.readonly_default or nil })
+    local document =
+      Morph.new(bufnr, outer and { readonly = outer.readonly_default, nowait = outer.nowait })
     ctx.state = { document = document, update = nil }
 
     if ctx.props.on_buf_create then ctx.props.on_buf_create(bufnr, document) end
 
     --- Renders children from state; exposes its ctx:update as ctx.state.update
-    --- @param inner morph.Ctx<any, { children: morph.Tree }>
+    --- @param inner morph.Ctx<{}, { children: morph.Tree }>
     local function Content(inner)
       if inner.phase == 'mount' then
         inner.state = { children = inner.children }
@@ -3037,6 +3083,7 @@ end
 --- @param target_mode string  Single-char mode the opener was in
 --- @param callback fun()
 local function restore_mode_and_wait(target_mode, callback)
+  --- @type string
   local current_mode = vim.fn.mode():sub(1, 1)
   -- Only normal and insert have a command that enters them, so any other
   -- target proceeds at once. That check must come before the fallback timer is

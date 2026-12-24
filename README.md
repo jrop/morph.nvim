@@ -83,7 +83,7 @@ Write reusable components with props, state, and lifecycle methods. Components c
 <summary>View TodoList component example</summary>
 
 ```lua
---- @param ctx morph.Ctx<{ todo: any, on_toggle: function }, {}>
+--- @param ctx morph.Ctx<{ todo: { id: integer, text: string, done: boolean }, on_toggle: fun(id: integer) }, {}>
 local function TodoItem(ctx)
   local todo = ctx.props.todo
   
@@ -473,7 +473,7 @@ The flow: `Tree → render() → Element → buffer text + extmarks`
 ### Core Functions
 
 - `h(name, attributes?, children?)` - Create elements
-- `Morph.new(bufnr?)` - Create a new renderer for a buffer
+- `Morph.new(bufnr?, { readonly?, nowait? })` - Create a new renderer for a buffer. `readonly` locks all text by default (see [`readonly`](#special-attributes)), and `nowait` (default `true`) runs key handlers without waiting for longer global mappings (see [Event Handlers](#event-handlers))
 - `renderer:mount(tree)` - Mount a component tree
 - `renderer:unmount()` - Unmount the component tree (fires all unmount phases). Leaves buffer content as-is; idempotent; the buffer/instance can be re-mounted afterwards
 - `renderer:render(tree)` - Render static markup
@@ -539,6 +539,8 @@ end
 
 - `nmap`, `imap`, `vmap`, `xmap`, `omap` - Mode-specific key handlers
 - `on_change` - Text change callback
+
+Key handlers are buffer-local mappings with `nowait` (see `:help :map-nowait`), so a handler for `d` runs at once, even if the user has a global mapping such as `ds`. It waits (for `timeoutlen`) only if your app also handles `ds` in that buffer. To wait for global mappings too, use `Morph.new(bufnr, { nowait = false })`. Portals and floating windows inherit the setting.
 
 ## Why morph.nvim?
 

@@ -19,7 +19,7 @@ local h = Morph.h
 
 -- Reusable Button component
 -- Takes text, highlight group, and click handler as props
---- @param ctx morph.Ctx<any, { text: string, hl?: string, on_click?: function }>
+--- @param ctx morph.Ctx<{ text: string, hl?: string, on_click?: function }, {}>
 local function Button(ctx)
   return h('text', {
     hl = ctx.props.hl or 'DiffAdd', -- Default to green highlight
@@ -34,7 +34,7 @@ end
 
 -- Counter component with its own state
 -- Each instance maintains independent count state
---- @param ctx morph.Ctx<any, { count: integer }>
+--- @param ctx morph.Ctx<{}, { count: integer }>
 local function Counter(ctx)
   -- Initialize state only on first render (mount phase)
   if ctx.phase == 'mount' then ctx.state = { count = 1 } end
@@ -67,7 +67,7 @@ end
 
 -- Main App component that renders the entire UI
 -- Demonstrates component composition and multiple instances
---- @param _ctx morph.Ctx<any, any>
+--- @param _ctx morph.Ctx<{}, {}>
 --- @return morph.Tree
 local function App(_ctx)
   return {

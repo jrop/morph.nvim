@@ -10,6 +10,7 @@ local source = debug.getinfo(1, 'S').source
 -- File chunks normally name their source with a leading `@`, but some loaders
 -- pass the path bare; stripping it unconditionally would eat the leading `/`.
 if source:sub(1, 1) == '@' then source = source:sub(2) end
+--- @type { Table: fun(ctx: morph.Ctx<{ cells: morph.Tree[][] }, {}>): morph.Tree }
 local Shared = dofile(vim.fs.joinpath(vim.fs.dirname(source), '_shared.lua'))
 
 --------------------------------------------------------------------------------
@@ -45,7 +46,7 @@ end
 -- |_| |_|\___|_| .__/
 --              |_|
 
---- @param ctx morph.Ctx<{ show_help: boolean }, any>
+--- @param ctx morph.Ctx<{ show_help: boolean }, {}>
 local function Help(ctx)
   if not ctx.props.show_help then return {} end
 
@@ -190,7 +191,7 @@ end
 -- /_/   \_\ .__/| .__/
 --         |_|   |_|
 
---- @param ctx morph.Ctx<any, { loading: boolean, containers: morph.examples.DockerContainer[], show_help: boolean }>
+--- @param ctx morph.Ctx<{}, { loading: boolean, containers: morph.examples.DockerContainer[], show_help: boolean }>
 local function App(ctx)
   --
   -- Helper: refresh_containers:
@@ -205,6 +206,7 @@ local function App(ctx)
       ---@type morph.examples.DockerContainer[]
       local containers = {}
 
+      --- @type string[]
       local lines = vim
         .iter(vim.split(out.stdout or '', '\n'))
         :filter(function(l) return l ~= '' end)

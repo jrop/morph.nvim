@@ -4,4 +4,4 @@
 
 [tools]
 "aqua:neovim/neovim" = "0.13.0"
-"github:jrop/nvelope.nvim" = "0.7.3"
+"github:jrop/nvelope.nvim" = "0.7.5"

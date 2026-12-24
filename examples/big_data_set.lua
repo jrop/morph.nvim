@@ -10,6 +10,7 @@ local source = debug.getinfo(1, 'S').source
 -- File chunks normally name their source with a leading `@`, but some loaders
 -- pass the path bare; stripping it unconditionally would eat the leading `/`.
 if source:sub(1, 1) == '@' then source = source:sub(2) end
+--- @type { Table: fun(ctx: morph.Ctx<{ cells: morph.Tree[][] }, {}>): morph.Tree }
 local Shared = dofile(vim.fs.joinpath(vim.fs.dirname(source), '_shared.lua'))
 
 local H = {}
@@ -82,7 +83,7 @@ end
 -- /_/   \_\ .__/| .__/
 --         |_|   |_|
 
---- @param _ctx morph.Ctx<any, any>
+--- @param _ctx morph.Ctx<{}, {}>
 local function App(_ctx)
   return h('text', { readonly = true }, {
     --
@@ -250,6 +251,6 @@ require('jit.p').start('vfl', '/tmp/profile')
 vim.keymap.set('n', '<Leader>S', function()
   require('jit.p').stop()
   vim.cmd.tabnew '/tmp/profile'
-end, { buffer = true } --[[@as any]])
+end, { buffer = true } --[[@as vim.keymap.set.Opts]])
 
 Morph.new():mount(h(App))

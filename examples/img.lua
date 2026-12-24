@@ -105,7 +105,7 @@ local function banner_png(src)
   return nil, 'could not convert ' .. vim.fs.basename(src) .. ' to PNG'
 end
 
---- @param ctx morph.Ctx<any, { count: integer, bytes: string?, err: string? }>
+--- @param ctx morph.Ctx<{}, { count: integer, bytes: string?, err: string? }>
 --- @return morph.Tree
 local function App(ctx)
   -- Convert once per mount, not once per render: re-reading (and re-converting)

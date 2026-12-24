@@ -29,6 +29,7 @@ local function cursor_to_r(nv)
   nv:run(function()
     local util = dofile 'spec/util.lua'
     util.drain(150)
+    --- @type { extmark: { start: morph.Pos00 } }
     local el = _G.assert(_G.m:get_element_by_id 'r')
     vim.api.nvim_win_set_cursor(0, { el.extmark.start[1] + 1, el.extmark.start[2] })
   end)
@@ -77,6 +78,7 @@ local function mount_status_filter(nv, remount)
       _G.m:mount(h(App), { debounce_ms = 0 })
     end
     _G.refresh = function()
+      --- @type { filter: string, tick: integer }
       local state = _G.assert(_G.app_ctx.state)
       _G.app_ctx:update { filter = state.filter, status = 'working' }
     end
@@ -135,6 +137,7 @@ describe('region-aware undo', function()
     -- Type into the hole; the app re-renders the heading reflection.
     nv:run(function()
       local util = dofile 'spec/util.lua'
+      --- @type { extmark: { start: morph.Pos00 } }
       local el = _G.assert(_G.m:get_element_by_id 'filter')
       vim.api.nvim_win_set_cursor(0, { el.extmark.start[1] + 1, el.extmark.start[2] })
       util.drain(50)
@@ -275,6 +278,7 @@ describe('region-aware undo', function()
       _G.m:mount(h(App), { debounce_ms = 0 })
       -- Chrome-only refresh: update non-edited state, keep the region text.
       _G.refresh = function()
+        --- @type { filter: string, tick: integer }
         local state = _G.assert(_G.app_ctx.state)
         _G.app_ctx:update { filter = state.filter, status = 'working', tick = state.tick + 1 }
       end
@@ -639,7 +643,7 @@ describe('region-aware undo', function()
       local util = dofile 'spec/util.lua'
       local Morph = require 'morph'
       local h = Morph.h
-      --- @param _ctx morph.Ctx<any, any>
+      --- @param _ctx morph.Ctx<{}, {}>
       local function App(_ctx)
         return {
           'X:[',
@@ -870,7 +874,7 @@ describe('region-aware undo', function()
       local Morph = require 'morph'
       local h = Morph.h
 
-      --- @param ctx morph.Ctx<any, any>
+      --- @param ctx morph.Ctx<{}, { items: string[] }>
       local function App(ctx)
         if ctx.phase == 'mount' then
           ctx.state = { items = { 'one', 'two' } }
@@ -930,7 +934,7 @@ describe('region-aware undo', function()
       local Morph = require 'morph'
       local h = Morph.h
 
-      --- @param ctx morph.Ctx<any, any>
+      --- @param ctx morph.Ctx<{}, { items: { uid: string, text: string }[] }>
       local function App(ctx)
         if ctx.phase == 'mount' then
           -- Items carry a uid minted at creation: the id must survive text
@@ -1001,7 +1005,7 @@ describe('region-aware undo', function()
       local Morph = require 'morph'
       local h = Morph.h
 
-      --- @param ctx morph.Ctx<any, any>
+      --- @param ctx morph.Ctx<{}, { items: { uid: string, text: string }[] }>
       local function App(ctx)
         if ctx.phase == 'mount' then
           ctx.state = {
@@ -1091,7 +1095,7 @@ describe('region-aware undo', function()
       local Morph = require 'morph'
       local h = Morph.h
 
-      --- @param ctx morph.Ctx<any, any>
+      --- @param ctx morph.Ctx<{}, { items: string[] }>
       local function App(ctx)
         if ctx.phase == 'mount' then
           ctx.state = { items = { 'one', 'two' } }
@@ -1176,7 +1180,7 @@ describe('region-aware undo', function()
       local util = dofile 'spec/util.lua'
       local Morph = require 'morph'
       local h = Morph.h
-      --- @param _ctx morph.Ctx<any, any>
+      --- @param _ctx morph.Ctx<{}, {}>
       local function Field(_ctx) return h('text', { id = 'r', readonly = false }, 'base') end
       -- No renderer-level readonly: only the nested hole makes a region.
       _G.m = Morph.new(util.scratch_buf { focus = true })

@@ -186,7 +186,7 @@ describe('on_change events', function()
       local h = Morph.h
       _G.m = Morph.new(util.scratch_buf { focus = true })
       local rec = util.create_event_recorder 'the-id'
-      --- @param _ctx morph.Ctx<any, any>
+      --- @param _ctx morph.Ctx<{}, {}>
       local function App(_ctx)
         return {
           h('text', {
@@ -214,7 +214,7 @@ describe('on_change events', function()
       local h = Morph.h
       _G.m = Morph.new(util.scratch_buf { focus = true })
       local rec = util.create_event_recorder 'the-id'
-      --- @param _ctx morph.Ctx<any, any>
+      --- @param _ctx morph.Ctx<{}, {}>
       local function App(_ctx)
         return {
           h('text', {
@@ -451,6 +451,7 @@ describe('on_change events', function()
       -- Count guard reverts: each one is a whole-tree re-render racing the
       -- user's typing. Instance-level wrap so the prototype method is
       -- untouched.
+      --- @type function
       local orig = _G.m._revert_violation
       _G.m._revert_violation = function(...)
         _G.reverts = (_G.reverts or 0) + 1
@@ -521,6 +522,7 @@ describe('on_change events', function()
       _G.m = Morph.new(util.scratch_buf { focus = true }, { readonly = true })
       _G.m:mount(h(App), { debounce_ms = 0 })
       util.drain(100)
+      --- @type function
       local orig = _G.m._revert_violation
       _G.m._revert_violation = function(...)
         _G.reverts = (_G.reverts or 0) + 1

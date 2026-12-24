@@ -14,7 +14,7 @@ local Shared = {}
 --- column to the width of its widest cell. The per-cell text is computed
 --- once and cached, since markup_to_string is the expensive part.
 ---
---- @param ctx morph.Ctx<{ cells: morph.Tree[][] }, any>
+--- @param ctx morph.Ctx<{ cells: morph.Tree[][] }, {}>
 --- @return morph.Tree
 function Shared.Table(ctx)
   local cells = ctx.props.cells
@@ -37,7 +37,7 @@ function Shared.Table(ctx)
     max_widths[col_idx] = max_width
   end
 
-  local result = {} --- @type any[]
+  local result = {} --- @type morph.Tree[]
 
   for row_idx, row in ipairs(cells) do
     if row_idx > 1 then table.insert(result, '\n') end

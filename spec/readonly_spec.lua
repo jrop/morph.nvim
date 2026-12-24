@@ -264,7 +264,7 @@ describe('readonly regions', function()
       local h = Morph.h
       _G.m = Morph.new(util.scratch_buf { focus = true }, { readonly = true })
       local items = { 'flutastic_wp', 'flutastic_db', 'sql-postgres-1', 'sql-mysql-1' }
-      --- @param ctx morph.Ctx<any, any>
+      --- @param ctx morph.Ctx<{ items: string[] }, {}>
       local function Table(ctx)
         local rows = { h('text', {}, 'NAME  IMAGE  ID  STATUS') }
         for _, item in ipairs(ctx.props.items or {}) do
@@ -299,6 +299,7 @@ describe('readonly regions', function()
         }
       end
       _G.m:mount(h(DockerView), { debounce_ms = 0 })
+      --- @type { extmark: { start: morph.Pos00 } }
       local el = _G.assert(_G.m:get_element_by_id 'filter')
       vim.api.nvim_win_set_cursor(0, { el.extmark.start[1] + 1, el.extmark.start[2] })
     end)
@@ -550,6 +551,7 @@ describe('readonly regions', function()
         }, ''),
         h('text', {}, ']'),
       }
+      --- @type { extmark: { start: morph.Pos00 } }
       local el = _G.assert(_G.m:get_element_by_id 'filter')
       vim.api.nvim_win_set_cursor(0, { el.extmark.start[1] + 1, el.extmark.start[2] - 1 })
       vim.fn.setreg('"', 'word')
@@ -978,7 +980,7 @@ describe('readonly regions (in-process)', function()
     util.with_buf(nil, function()
       local r = Morph.new(0)
       local events = {}
-      --- @param _ctx morph.Ctx<any, any>
+      --- @param _ctx morph.Ctx<{}, {}>
       local function Field(_ctx)
         return h('text', {
           id = 'field-inner',
@@ -999,7 +1001,7 @@ describe('readonly regions (in-process)', function()
     util.with_buf(nil, function()
       local r = Morph.new(0, { readonly = true })
       local events = {}
-      --- @param _ctx morph.Ctx<any, any>
+      --- @param _ctx morph.Ctx<{}, {}>
       local function Field(_ctx)
         return h('text', {
           id = 'field-inner',
