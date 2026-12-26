@@ -1,10 +1,11 @@
-local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __path = vim.uv.fs_realpath(debug.getinfo(1, 'S').source:sub(2)) local __main = __path ~= nil and arg ~= nil and arg[0] ~= nil and vim.uv.fs_realpath(arg[0]) == __path local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __main then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then vim.opt.rtp:prepend '.' end local value = body(__main and arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@8c5d923879730e7d2e179ec36bf1c3b9f30a94c2:img/tty.lua", function(arg, ...) --- The terminal window's geometry: how many pixels one cell holds, which an
+local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __path = vim.uv.fs_realpath(debug.getinfo(1, 'S').source:sub(2)) local __main = __path ~= nil and arg ~= nil and arg[0] ~= nil and vim.uv.fs_realpath(arg[0]) == __path local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __main then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then vim.opt.rtp:prepend '.' end local value = body(__main and arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@db471357c95bad616e9f2495b479560bb75a3f25:img/tty.lua", function(arg, ...) --- The terminal window's geometry: how many pixels one cell holds, which an
 --- image needs to fill its box of cells without being resampled.
 ---
 --- It lives apart from the kitty protocol module because it is not part of
 --- the protocol: any image, whatever carries it, looks sharp only when it is
 --- sized from the cells it covers.
 
+--- @type table
 local ffi = require 'ffi'
 
 local M = {}
@@ -58,14 +59,25 @@ end
 -- The most common cell size, for a terminal that keeps its pixels to itself.
 local FALLBACK_W, FALLBACK_H = 8, 16
 
+--- The window's size, or nil when the terminal keeps its pixels to itself: some
+--- leave the pixel fields at zero.
+--- @return img.tty.Window?
+local function measured_window()
+  local window = M._window()
+  if not window or window.width == 0 or window.height == 0 then return nil end
+  return window
+end
+
+--- Whether `cell_size` is the terminal's own answer, not the fallback.
+--- @return boolean
+function M.reports_pixels() return measured_window() ~= nil end
+
 --- The size of one cell, in pixels.
 --- @return integer w
 --- @return integer h
 function M.cell_size()
-  local window = M._window()
+  local window = measured_window()
   if not window then return FALLBACK_W, FALLBACK_H end
-  -- Some terminals leave the pixel fields at zero.
-  if window.width == 0 or window.height == 0 then return FALLBACK_W, FALLBACK_H end
   return math.floor(window.width / window.cols), math.floor(window.height / window.rows)
 end
 

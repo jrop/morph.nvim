@@ -1,20 +1,20 @@
 {
   "dependencies": {
     "img": {
-      "built_with": "0.7.3",
-      "commit": "8c5d923879730e7d2e179ec36bf1c3b9f30a94c2",
+      "built_with": "0.7.5",
+      "commit": "db471357c95bad616e9f2495b479560bb75a3f25",
       "entry": "img",
       "files": {
-        "lua/morph/vendor/github+com/jrop/img+nvim@8c5d92387973/img.lua": "aaabd218c68f574ef0f73e756ff09ed931713a8698283c5fc45e664eab1a8a13",
-        "lua/morph/vendor/github+com/jrop/img+nvim@8c5d92387973/img/kitty.lua": "cce01fe77e31f962f123b62e8a429bfc59ec7a6140c2e7a136ecc457375cbc00",
-        "lua/morph/vendor/github+com/jrop/img+nvim@8c5d92387973/img/placement.lua": "2cefbdde1d4be66b81f672da1fc74057f2f644d30e826a3f319ef0654369faa5",
-        "lua/morph/vendor/github+com/jrop/img+nvim@8c5d92387973/img/source.lua": "90d538d2cef4bf8b0a33e1182129ecfe631effd6827232d869084f9c9c1b8974",
-        "lua/morph/vendor/github+com/jrop/img+nvim@8c5d92387973/img/tty.lua": "bb54f414e8a5e4cb6fbd2ed2fa4e900138899b8e06f626b8dfd7dfe2dc8611ed",
-        "lua/morph/vendor/github+com/jrop/img+nvim@8c5d92387973/img/types.lua": "0784c689abcbc2829f9e0456abd0eb97a43df6704f2eeda3559487ac187df9e4",
-        "lua/morph/vendor/img.lua": "40312dcbc49522d5332f50a4d057e526650e3518b2e442a38a76a160f5e64a10"
+        "lua/morph/vendor/github+com/jrop/img+nvim@db471357c95b/img.lua": "ad7a44e2d6aeb3722e56e948d6959ce4c816c567617b083c2dd8b21d14199a99",
+        "lua/morph/vendor/github+com/jrop/img+nvim@db471357c95b/img/kitty.lua": "db49cbb4f435b2a3bb271d021f987525d2f810877e86068ae0568d0de85899d1",
+        "lua/morph/vendor/github+com/jrop/img+nvim@db471357c95b/img/placement.lua": "33090b81d49dada9790e500ff060fdc0dc577b30827bd1934c4281998d2ef46e",
+        "lua/morph/vendor/github+com/jrop/img+nvim@db471357c95b/img/source.lua": "a2757f18ac0980179448338c9e01ad1a43968cb816983eaa7238787b464f7412",
+        "lua/morph/vendor/github+com/jrop/img+nvim@db471357c95b/img/tty.lua": "45c772abfabb0f2801a04bc9e881e4532f4255dadee528d87b465f5b1cc201b5",
+        "lua/morph/vendor/github+com/jrop/img+nvim@db471357c95b/img/types.lua": "3997d9eb201a3ced595c3be763c2347099bfaa41e783ca8f7855e7c7b5c4b3bc",
+        "lua/morph/vendor/img.lua": "740950b57941889c162349509f9f9ff8ec018ec2f7b3e0d92349ba0a6c2da5c8"
       },
       "kind": "tag",
-      "ref": "v0.2.12",
+      "ref": "v0.2.13",
       "source": "https://github.com/jrop/img.nvim",
       "storage": "fs"
     },

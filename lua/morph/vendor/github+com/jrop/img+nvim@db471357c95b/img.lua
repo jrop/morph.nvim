@@ -1,4 +1,4 @@
-local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __path = vim.uv.fs_realpath(debug.getinfo(1, 'S').source:sub(2)) local __main = __path ~= nil and arg ~= nil and arg[0] ~= nil and vim.uv.fs_realpath(arg[0]) == __path local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __main then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then vim.opt.rtp:prepend '.' end local value = body(__main and arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@8c5d923879730e7d2e179ec36bf1c3b9f30a94c2:img.lua", function(arg, ...) --- Translate a placement anchor into kitty graphics placements.
+local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __path = vim.uv.fs_realpath(debug.getinfo(1, 'S').source:sub(2)) local __main = __path ~= nil and arg ~= nil and arg[0] ~= nil and vim.uv.fs_realpath(arg[0]) == __path local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __main then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then vim.opt.rtp:prepend '.' end local value = body(__main and arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@db471357c95bad616e9f2495b479560bb75a3f25:img.lua", function(arg, ...) --- Translate a placement anchor into kitty graphics placements.
 ---
 --- The library supports three anchors: a buffer cell painted in every window
 --- showing that buffer, a fixed offset inside one window's text area, and an
@@ -13,11 +13,11 @@ local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] 
 --- @class img
 local M = {}
 
-local Kitty = require 'morph.vendor.github+com.jrop.img+nvim@8c5d92387973.img.kitty'
-local Placements = require 'morph.vendor.github+com.jrop.img+nvim@8c5d92387973.img.placement'
-local Source = require 'morph.vendor.github+com.jrop.img+nvim@8c5d92387973.img.source'
-local Tty = require 'morph.vendor.github+com.jrop.img+nvim@8c5d92387973.img.tty'
-local types = require 'morph.vendor.github+com.jrop.img+nvim@8c5d92387973.img.types'
+local Kitty = require 'morph.vendor.github+com.jrop.img+nvim@db471357c95b.img.kitty'
+local Placements = require 'morph.vendor.github+com.jrop.img+nvim@db471357c95b.img.placement'
+local Source = require 'morph.vendor.github+com.jrop.img+nvim@db471357c95b.img.source'
+local Tty = require 'morph.vendor.github+com.jrop.img+nvim@db471357c95b.img.tty'
+local types = require 'morph.vendor.github+com.jrop.img+nvim@db471357c95b.img.types'
 
 M.png = Source.png
 M.rgba = Source.rgba
@@ -27,7 +27,7 @@ M.file = Source.file
 --- @type table<img.Image, true>
 local live = {}
 
-local PIN = vim.api.nvim_create_namespace 'img.pin'
+local PIN = vim.api.nvim_create_namespace ''
 
 -- Each plugin that vendors img loads its own copy, and creating an augroup by a
 -- name another copy uses would clear that copy's handlers. An anonymous
@@ -153,7 +153,7 @@ vim.api.nvim_set_decoration_provider(LAYOUT, {
 --- @field private win? integer
 --- @field private row? integer A window or editor image's offset.
 --- @field private col? integer A window or editor image's offset.
---- @field private mark? { bufnr: integer, ns: integer, id: integer } The extmark a buffer image follows, which it deletes only when it is in the `img.pin` namespace.
+--- @field private mark? { bufnr: integer, ns: integer, id: integer } The extmark a buffer image follows, which it deletes only when it is in the library's own namespace.
 --- @field private width? integer
 --- @field private height? integer
 --- @field private zindex integer
@@ -213,17 +213,22 @@ local function shows_placeholders()
   return vim.env.TERM_PROGRAM == 'ghostty' or Kitty._placeholders == true
 end
 
---- Whether the terminal shows Unicode placeholders, for `img.virtual`. Kitty says
+--- Whether to show images through Unicode placeholders, with `img.virtual`. Kitty says
 --- so in its answer to the probe `available` makes, and Ghostty is known by
 --- `$TERM_PROGRAM`, since it does not say.
 ---
 --- Elsewhere, and where the terminal cannot be asked (before Neovim 0.12, inside
---- tmux, Ghostty over SSH), this is false. `vim.g.img_placeholders` overrides it
---- in either direction; a wrong `true` shows private-use glyphs, not an image.
+--- tmux, Ghostty over SSH), this is false. It is also false where the terminal
+--- does not report its size in pixels, such as Herdr. An image is then drawn for a
+--- guessed cell size and scaled, and a terminal that scales each row of
+--- placeholders by itself shows a seam between rows.
+---
+--- `vim.g.img_placeholders` overrides it in either direction; a wrong `true`
+--- shows private-use glyphs, not an image.
 --- @return boolean
 function M.placeholders()
   if setting 'img_placeholders' == nil then
-    if setting 'img' == false then return false end
+    if setting 'img' == false or not Tty.reports_pixels() then return false end
     Kitty.supported()
   end
   return shows_placeholders()
@@ -335,7 +340,8 @@ function Image:_project(screen)
   local row, col = self:_cell()
 
   -- Nothing to paint, or no complete box yet: remove whatever is on screen.
-  if not self.source or row == nil or col == nil or self.width == nil or self.height == nil then
+  local source = self.source
+  if not source or row == nil or col == nil or self.width == nil or self.height == nil then
     self:_remove_all()
     return
   end
@@ -348,7 +354,7 @@ function Image:_project(screen)
     col = col,
     width = self.width,
     height = self.height,
-    source = self.source,
+    source = source,
     under_floats = self.under_floats,
   }
   -- Key each slot by where it is and its place there, so a slot that stays
@@ -362,7 +368,7 @@ function Image:_project(screen)
   local upload = self.upload
   local current = upload
     and upload.clears == clears
-    and Source.same(upload.source, self.source)
+    and Source.same(upload.source, source)
     and upload
     or nil
   if next(slots) == nil then
@@ -381,9 +387,9 @@ function Image:_project(screen)
   local replaced --- @type integer?
   if not current then
     replaced = upload and upload.id
-    current = { id = Kitty.new_id(), source = self.source, clears = clears }
+    current = { id = Kitty.new_id(), source = source, clears = clears }
     self.upload = current
-    Kitty.transmit(current.id, current.source)
+    Kitty.transmit(current.id, source)
     -- A full clear drops the visible placements, and the terminal then frees an
     -- image left with none, pixels included. It never drops a virtual one, so
     -- one that draws nothing keeps the pixels, for the next pass to put again.
@@ -457,7 +463,7 @@ function Image:_pin(row, col)
   row, col = row or now_row, col or now_col
   if row == nil or col == nil then error('img: place a buffer image with both row and col', 4) end
   local bufnr = self.bufnr --[[@as integer]]
-  local line = vim.api.nvim_buf_get_lines(bufnr, row, row + 1, true)[1]
+  local line = vim.api.nvim_buf_get_lines(bufnr, row, row + 1, true)[1] or ''
   local own = self.mark and self.mark.ns == PIN and self.mark.id or nil
   local id = vim.api.nvim_buf_set_extmark(bufnr, PIN, row, math.min(col, #line), { id = own })
   self.mark = { bufnr = bufnr, ns = PIN, id = id }
@@ -539,10 +545,9 @@ function Image:_detach()
     pcall(vim.api.nvim_del_autocmd, self.buffer_autocmd_id)
     self.buffer_autocmd_id = nil
   end
-  if self.window_autocmd_id then
-    pcall(vim.api.nvim_del_autocmd, self.window_autocmd_id)
-    self.window_autocmd_id = nil
-  end
+  if not self.window_autocmd_id then return end
+  pcall(vim.api.nvim_del_autocmd, self.window_autocmd_id)
+  self.window_autocmd_id = nil
 end
 
 --------------------------------------------------------------------------------

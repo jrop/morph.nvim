@@ -1,4 +1,4 @@
-local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __path = vim.uv.fs_realpath(debug.getinfo(1, 'S').source:sub(2)) local __main = __path ~= nil and arg ~= nil and arg[0] ~= nil and vim.uv.fs_realpath(arg[0]) == __path local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __main then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then vim.opt.rtp:prepend '.' end local value = body(__main and arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@8c5d923879730e7d2e179ec36bf1c3b9f30a94c2:img/source.lua", function(arg, ...) --- The pixels an image shows, checked once when the caller names them.
+local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __path = vim.uv.fs_realpath(debug.getinfo(1, 'S').source:sub(2)) local __main = __path ~= nil and arg ~= nil and arg[0] ~= nil and vim.uv.fs_realpath(arg[0]) == __path local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __main then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then vim.opt.rtp:prepend '.' end local value = body(__main and arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@db471357c95bad616e9f2495b479560bb75a3f25:img/source.lua", function(arg, ...) --- The pixels an image shows, checked once when the caller names them.
 ---
 --- A source knows its pixel size because cropping needs it: the terminal crops
 --- in source pixels, while placement works in screen cells.
@@ -26,8 +26,11 @@ local M = {}
 --- @param at integer 1-based offset of a big-endian 32-bit integer.
 --- @return integer
 local function be32(s, at)
-  local a, b, c, d = s:byte(at, at + 3)
-  return ((a * 256 + b) * 256 + c) * 256 + d
+  local value = 0
+  for i = at, at + 3 do
+    value = value * 256 + assert(s:byte(i))
+  end
+  return value
 end
 
 local PNG_SIGNATURE = '\137PNG\r\n\26\n'

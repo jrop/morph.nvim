@@ -1,4 +1,4 @@
-local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __path = vim.uv.fs_realpath(debug.getinfo(1, 'S').source:sub(2)) local __main = __path ~= nil and arg ~= nil and arg[0] ~= nil and vim.uv.fs_realpath(arg[0]) == __path local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __main then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then vim.opt.rtp:prepend '.' end local value = body(__main and arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@8c5d923879730e7d2e179ec36bf1c3b9f30a94c2:img/kitty.lua", function(arg, ...) --- The kitty graphics protocol: the messages img sends and the one path they take
+local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __path = vim.uv.fs_realpath(debug.getinfo(1, 'S').source:sub(2)) local __main = __path ~= nil and arg ~= nil and arg[0] ~= nil and vim.uv.fs_realpath(arg[0]) == __path local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __main then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then vim.opt.rtp:prepend '.' end local value = body(__main and arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@db471357c95bad616e9f2495b479560bb75a3f25:img/kitty.lua", function(arg, ...) --- The kitty graphics protocol: the messages img sends and the one path they take
 --- to the terminal.
 ---
 --- The terminal keeps an uploaded image under an id until it is deleted, and a
@@ -96,8 +96,9 @@ local function tmux_pane()
   vim.api.nvim_create_autocmd('VimResized', {
     group = group,
     callback = function()
-      if pane then
-        pane.row, pane.col = pane_offset(pane.id)
+      local current = pane
+      if current then
+        current.row, current.col = pane_offset(current.id)
       end
     end,
   })
@@ -130,6 +131,7 @@ end
 
 --- The system zlib, or nil when the host has none. The private names bind to
 --- zlib's symbols, so they cannot collide with another module's declarations.
+--- @type table
 local ffi = require 'ffi'
 
 --- @return ffi.namespace*?
@@ -142,6 +144,7 @@ local function load_zlib()
   ]]
   -- Linux has an unversioned `libz.so` only with zlib's dev package installed.
   for _, name in ipairs { 'z', 'libz.so.1' } do
+    --- @type boolean, table
     local ok, lib = pcall(ffi.load, name)
     if ok and pcall(function() return lib.img_zlib_compress2, lib.img_zlib_compressBound end) then
       return lib
@@ -157,6 +160,7 @@ local zlib = load_zlib()
 local function deflate(bytes)
   if not zlib then return nil end
   local size = ffi.new('unsigned long[1]', zlib.img_zlib_compressBound(#bytes)) --[[@as integer[] ]]
+  --- @type table
   local out = ffi.new('uint8_t[?]', size[0])
   local rc = zlib.img_zlib_compress2(out, size, bytes, #bytes, -1)
   if rc ~= 0 then error('img: zlib compression failed with code ' .. rc) end
@@ -182,8 +186,10 @@ end
 --- terminal's one id space, so each copy counts up from its own random start.
 --- The start stays below 2^31, which leaves 2^31 ids before the protocol's
 --- 32-bit limit.
-local b1, b2, b3, b4 = assert(vim.uv.random(4)):byte(1, 4)
-local next_id = (b1 % 128 * 16777216 + b2 * 65536 + b3 * 256 + b4) --[[@as integer]]
+local next_id = 0
+for _, byte in ipairs { assert(vim.uv.random(4)):byte(1, 4) } do
+  next_id = (next_id * 256 + byte) % 2147483648
+end
 
 --- A fresh image id.
 --- @return integer
@@ -251,7 +257,12 @@ function M.transmit(id, source)
     control.t = 'd'
     -- PNG and file sources are compressed already, but raw pixels would cross
     -- the terminal's one channel at full size.
-    local bytes = source.kind == 'file' and vim.fn.readblob(source.path) or source.bytes
+    local bytes --- @type string
+    if source.kind == 'file' then
+      bytes = vim.fn.readblob(source.path)
+    else
+      bytes = source.bytes
+    end
     local packed = source.kind == 'rgba' and deflate(bytes)
     if packed then
       control.o, bytes = 'z', packed
@@ -329,9 +340,7 @@ function M.delete(id) write(apc { a = 'd', d = 'I', i = id, q = 2 }) end
 --- @return boolean? # Nil there, where the terminal cannot be asked.
 function M.supported()
   if vim.env.TMUX or vim.fn.has 'nvim-0.12' == 0 then return nil end
-  if M._supported ~= nil then
-    return M._supported --[[@as boolean]]
-  end
+  if M._supported ~= nil then return M._supported end
 
   local file_id, feature_id, bytes_id = M.new_id(), M.new_id(), M.new_id()
   local replies = {} --- @type table<number, string>
@@ -339,9 +348,10 @@ function M.supported()
   local autocmd = vim.api.nvim_create_autocmd('TermResponse', {
     callback = function(ev)
       -- Neovim strips the reply's closing ESC \, so the status runs to the end.
-      local keys, reply = ev.data.sequence:match '^\027_G([^;]*);([^\027]*)'
+      --- @type string?, string?
+      local keys, reply = assert(ev.data).sequence:match '^\027_G([^;]*);([^\027]*)'
       local id = keys and tonumber(keys:match 'i=(%d+)')
-      if id == feature_id then feature_keys = keys end
+      if keys and id == feature_id then feature_keys = keys end
       if id ~= file_id and id ~= bytes_id then return end
       replies[id] = reply
       return id == bytes_id
@@ -396,7 +406,7 @@ AAB8 AABE AABF AAC1 FE20 FE21 FE22 FE23 FE24 FE25 FE26 10A0F 10A38 1D185 1D186 1
 ]], '%s+')
 ) --[[@as string[] ]]
 
-local PLACEHOLDER = vim.fn.nr2char(0x10EEEE) --[[@as string]]
+local PLACEHOLDER = vim.fn.nr2char(0x10EEEE)
 
 --- The most cells a virtual image spans in either direction.
 M.VIRTUAL_MAX = #DIACRITICS
@@ -410,12 +420,13 @@ M.VIRTUAL_MAX = #DIACRITICS
 --- @param rows integer
 --- @return string[]
 function M.placeholder_lines(id, cols, rows)
-  local high = DIACRITICS[math.floor(id / 2 ^ 24) + 1]
+  local high = assert(DIACRITICS[math.floor(id / 2 ^ 24) + 1])
   local lines = {}
   for row = 1, rows do
+    local prefix = PLACEHOLDER .. assert(DIACRITICS[row])
     local cells = {}
     for col = 1, cols do
-      cells[col] = PLACEHOLDER .. DIACRITICS[row] .. DIACRITICS[col] .. high
+      cells[col] = prefix .. assert(DIACRITICS[col]) .. high
     end
     lines[row] = table.concat(cells)
   end

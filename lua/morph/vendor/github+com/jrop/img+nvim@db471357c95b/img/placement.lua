@@ -1,4 +1,4 @@
-local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __path = vim.uv.fs_realpath(debug.getinfo(1, 'S').source:sub(2)) local __main = __path ~= nil and arg ~= nil and arg[0] ~= nil and vim.uv.fs_realpath(arg[0]) == __path local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __main then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then vim.opt.rtp:prepend '.' end local value = body(__main and arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@8c5d923879730e7d2e179ec36bf1c3b9f30a94c2:img/placement.lua", function(arg, ...) --- Project an image's anchor into concrete screen placements.
+local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __path = vim.uv.fs_realpath(debug.getinfo(1, 'S').source:sub(2)) local __main = __path ~= nil and arg ~= nil and arg[0] ~= nil and vim.uv.fs_realpath(arg[0]) == __path local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __main then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then vim.opt.rtp:prepend '.' end local value = body(__main and arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@db471357c95bad616e9f2495b479560bb75a3f25:img/placement.lua", function(arg, ...) --- Project an image's anchor into concrete screen placements.
 ---
 --- A placement is a function from a box to the slots it occupies on screen,
 --- grouped by where they are: a window id, or `editor` for the grid. The image
@@ -123,6 +123,7 @@ local function floats_above(wins, zindex)
       -- right, bottom, and left sides; a side is drawn unless it is empty.
       local border = config.border or {}
       local function side(i)
+        --- @type string|string[]|nil
         local char = border[i]
         if type(char) == 'table' then char = char[1] end
         return (char and char ~= '') and 1 or 0
@@ -163,6 +164,7 @@ local function read_view(winid)
   local info = vim.fn.getwininfo(winid)[1]
   if not info then return nil end
   -- getwininfo() only reports leftcol from 0.11 on.
+  --- @type vim.fn.winsaveview.ret
   local saved = vim.api.nvim_win_call(winid, vim.fn.winsaveview)
   local origin = vim.fn.screenpos(winid, saved.topline, saved.leftcol + 1)
   if origin.row == 0 then return nil end
