@@ -336,6 +336,31 @@ describe('region-aware undo', function()
     assert.deep_equal(undone, 'X:[base]')
   end)
 
+  -- Each pause lets the probe record a key on its own. Neovim 0.13 ends the
+  -- insert session's undo step in every buffer when the global 'undolevels' is
+  -- set, so the probe must set only its own.
+  it('treats one insert session as a single undo step when the user pauses', function()
+    nv:run(function()
+      local util = dofile 'spec/util.lua'
+      local Morph = require 'morph'
+      local h = Morph.h
+      _G.m = Morph.new(util.scratch_buf { focus = true }, { readonly = true })
+      _G.m:render { 'X:[', h('text', { id = 'r', readonly = false }, 'base'), ']' }
+      util.cursor_to_extmark_start(_G.m, 'r')
+    end)
+
+    nv:input 'i'
+    for _, key in ipairs { 'a', 'b', 'c' } do
+      nv:input(key)
+      vim.wait(20)
+    end
+    nv:input '<Esc>'
+    assert.deep_equal(util.settled(nv, { ms = 150 }).text, 'X:[abcbase]')
+
+    nv:input 'u'
+    assert.deep_equal(util.settled(nv, { ms = 150 }).text, 'X:[base]')
+  end)
+
   -- The floor is mount state, not empty. Pressing `u` with no user edits yet
   -- (or after all edits are undone) must stop at the mounted region text; it
   -- must never sail out to an empty buffer.
@@ -528,6 +553,24 @@ describe('region-aware undo', function()
   -- `g-` and `g+` traverse the tree by one entry, like `u` and `<C-r>`. They
   -- must route through the probe too, so a chrome refresh between them does not
   -- consume the step.
+  it('reaches an undone edit with g- after a new edit replaced it', function()
+    mount_status_filter(nv)
+    nv:input 'iA<Esc>'
+    drain_refresh(nv)
+    nv:input 'u'
+    drain_refresh(nv)
+    cursor_to_r(nv)
+    nv:input 'iB<Esc>'
+    drain_refresh(nv)
+
+    nv:input 'g-'
+    assert.equal(util.settled(nv, { ms = 200 }).text, 'status: working\nX:[Abase]')
+    nv:input '2g+'
+    assert.equal(util.settled(nv, { ms = 200 }).text, 'status: working\nX:[Bbase]')
+    nv:input 'u'
+    assert.equal(util.settled(nv, { ms = 200 }).text, 'status: working\nX:[base]')
+  end)
+
   it('routes g- and g+ through the probe', function()
     mount_status_filter(nv)
 
@@ -671,7 +714,7 @@ describe('region-aware undo', function()
   it('treats :undo N as an absolute state jump', function()
     mount_status_filter(nv)
 
-    -- Three separate region-edit sessions: probe entries 2, 3 and 4.
+    -- Three separate region-edit sessions: probe entries 1, 2 and 3.
     nv:input 'iA<Esc>'
     cursor_to_r(nv)
     nv:input 'iB<Esc>'
@@ -679,10 +722,12 @@ describe('region-aware undo', function()
     nv:input 'iC<Esc>'
     nv:drain(150)
 
-    -- State 2 is baseline + first edit, i.e. 'Abase'.
-    nv:input ':undo 2<CR>'
-    local at_two = util.settled(nv, { ms = 200 }).text
-    assert.deep_equal(at_two, 'status: idle\nX:[Abase]')
+    nv:input ':undo 1<CR>'
+    assert.equal(util.settled(nv, { ms = 200 }).text, 'status: idle\nX:[Abase]')
+
+    -- State 0 is the mount.
+    nv:input ':undo 0<CR>'
+    assert.equal(util.settled(nv, { ms = 200 }).text, 'status: idle\nX:[base]')
   end)
 
   -- The probe's mappings are buffer-local, so a buffer with no Morph keeps
@@ -985,6 +1030,127 @@ describe('region-aware undo', function()
     nv:input 'u'
     local after = util.settled(nv, { ms = 150 }).text
     assert.deep_equal(after, 'new3\none\ntwo\n')
+  end)
+
+  it('takes a count on the undo and redo keys', function()
+    mount_status_filter(nv)
+    cursor_to_r(nv)
+    for _, key in ipairs { 'a', 'b', 'c', 'd' } do
+      nv:input('i' .. key .. '<Esc>')
+      drain_refresh(nv)
+    end
+    --- @param keys string
+    --- @return string?
+    local function region_after(keys)
+      nv:input(keys)
+      return util.settled(nv, { ms = 150 }).text:match 'X:%[(.*)%]'
+    end
+    assert.equal(region_after '', 'dcbabase')
+
+    assert.equal(region_after '3u', 'abase')
+    assert.equal(region_after '2<C-r>', 'cbabase')
+    assert.equal(region_after '2g-', 'abase')
+    assert.equal(region_after '3g+', 'dcbabase')
+    assert.equal(region_after '9u', 'base')
+    assert.equal(region_after '9<C-r>', 'dcbabase')
+  end)
+
+  it('reports a counted undo to the app once, without a message', function()
+    nv:run(function()
+      local util = dofile 'spec/util.lua'
+      local Morph = require 'morph'
+      _G.m = Morph.new(util.scratch_buf { focus = true }, { readonly = true })
+      _G.m:mount(
+        Morph.h('text', {
+          id = 'r',
+          readonly = false,
+          on_change = util.create_event_recorder 'r',
+        }, 'base'),
+        { debounce_ms = 0 }
+      )
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    end)
+    for _, key in ipairs { 'a', 'b', 'c' } do
+      nv:input('i' .. key .. '<Esc>')
+    end
+    util.settled(nv, { ms = 150, clear = true })
+
+    for _, step in ipairs {
+      { '3u', 'base' },
+      { '2<C-r>', 'babase' },
+      { ':earlier 2<CR>', 'base' },
+    } do
+      nv:input(step[1])
+      local after = util.settled(nv, { ms = 150, clear = true })
+      assert.equal(after.text, step[2])
+      assert.deep_equal(after.events, { { id = 'r', text = step[2] } })
+      assert.equal(table.concat(nv:screen(), '\n'):match 'changes?; ', nil)
+    end
+  end)
+
+  it('stops at the oldest edit that undolevels kept', function()
+    nv:run(function() vim.go.undolevels = 2 end)
+    mount_status_filter(nv)
+    cursor_to_r(nv)
+    for _, key in ipairs { 'a', 'b', 'c', 'd', 'e' } do
+      nv:input('i' .. key .. '<Esc>')
+      drain_refresh(nv)
+    end
+
+    nv:input '9u'
+    local text = assert(util.settled(nv, { ms = 150 }).text:match 'X:%[(.*)%]')
+    assert.ok(#text < #'edcbabase' and #text > #'base', text)
+    nv:input '9<C-r>'
+    assert.equal(util.settled(nv, { ms = 150 }).text:match 'X:%[(.*)%]', 'edcbabase')
+  end)
+
+  -- While a region is locked, the app may change its text, and no undo entry
+  -- records that. The entries from before the lock therefore describe text
+  -- that is gone, so undoing one would take back what the app wrote.
+  it('starts a new history when a region with an id is unlocked again', function()
+    nv:run(function()
+      local util = dofile 'spec/util.lua'
+      local Morph = require 'morph'
+      local h = Morph.h
+
+      --- @param ctx morph.Ctx<{}, { log: string, locked: boolean }>
+      local function App(ctx)
+        if ctx.phase == 'mount' then ctx.state = { log = 'log', locked = false } end
+        local state = _G.assert(ctx.state)
+        --- @param locked boolean
+        --- @param added string
+        _G.set = function(locked, added)
+          ctx:update { log = state.log .. added, locked = locked }
+        end
+        return {
+          h('text', {
+            id = 'log',
+            readonly = state.locked,
+            on_change = function(e) ctx:update { log = e.text, locked = state.locked } end,
+          }, state.log),
+          '\n',
+          h('text', { id = 'note', readonly = false }, 'note'),
+        }
+      end
+
+      _G.m = Morph.new(util.scratch_buf { focus = true }, { readonly = true })
+      _G.m:mount(h(App), { debounce_ms = 0 })
+    end)
+
+    nv:input 'A!<Esc>'
+    assert.equal(util.settled(nv, { ms = 150 }).text, 'log!\nnote')
+    nv:run(function() _G.set(true, ' more') end)
+    nv:run(function() _G.set(false, '') end)
+
+    nv:input 'u'
+    assert.equal(util.settled(nv, { ms = 150 }).text, 'log! more\nnote')
+
+    nv:input 'A?<Esc>'
+    assert.equal(util.settled(nv, { ms = 150 }).text, 'log! more?\nnote')
+    nv:input 'u'
+    assert.equal(util.settled(nv, { ms = 150 }).text, 'log! more\nnote')
+    nv:input '<C-r>'
+    assert.equal(util.settled(nv, { ms = 150 }).text, 'log! more?\nnote')
   end)
 
   -- The probe's headline promise: history attaches to ITEMS, not positions.

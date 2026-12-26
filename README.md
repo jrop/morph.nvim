@@ -24,6 +24,7 @@ Show, don't tell: If you want to see the kinds of things you can make with **mor
   - [Rich Text Styling](#-rich-text-styling)
   - [Interactive Event Handling](#-interactive-event-handling)
   - [Text Change Detection](#-text-change-detection)
+  - [Editable Text Without State](#-editable-text-without-state)
 - [Real-World Example](#real-world-example)
 - [Installation](#installation)
 - [Hyperscript Syntax](#hyperscript-syntax)
@@ -185,6 +186,52 @@ h('text', {
 ```
 
 </details>
+
+### **Editable Text Without State**
+
+An `on_change` region is controlled: the app stores the text in its state and
+passes it back in. A `Morph.Slot` does that itself, so the app stores nothing. An example of this is a
+commit message with a live character count above it:
+
+```lua
+--- @param ctx morph.Ctx<{}, { count: integer, message?: morph.SlotHandle }>
+local function CommitMessage(ctx)
+  if ctx.phase == 'mount' then ctx.state = { count = 0 } end
+  local state = assert(ctx.state)
+
+  return {
+    h.Comment({}, state.count .. ' characters'),
+    '\n',
+    h('text', {
+      readonly = false,
+      on_change = function(e)
+        state.count = vim.fn.strchars(e.text)
+        ctx:update(state)
+      end,
+    }, h(Morph.Slot, {
+      on_mount = function(slot) state.message = slot end,
+    })),
+  }
+end
+```
+
+`on_mount` receives a handle to read and change the text from code:
+
+- `slot:get()` returns the text, including a change that is not on screen yet.
+- `slot:set(text)` replaces the text.
+- `slot:set(function(text) return text .. '\nmore' end)` changes the text that
+  is there when the render runs, so nothing the user types in the meantime is
+  lost. The function can run more than once, so it must only return the new
+  text.
+
+The other props are `initial`, the text of the first render, and `readonly`,
+which stops the user's edits but not `slot:set`. Give each slot a `key` when it
+sits in a list that can change, as with any component. A slot that leaves the
+tree takes its text with it.
+
+A tag around a slot gets an `on_change` for what the user types, but not for
+`slot:set`. It can also miss the undo of an edit from before the last
+`slot:set`.
 
 ## Real-World Example
 

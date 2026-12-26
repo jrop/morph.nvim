@@ -100,6 +100,10 @@
 ---   extmark?: vim.api.keyset.set_extmark
 --- }
 
+--- What h() takes for any component, besides the component's own props. A tag
+--- attribute that the component would ignore, such as `nmap`, is an error.
+--- @alias morph.ComponentAttributes { key?: string|integer, readonly?: boolean }
+
 --- A tag is the result of calling h(...): a recipe for creating an element.
 --- @class morph.Tag
 --- @field kind 'tag'
@@ -192,7 +196,7 @@ end
 --- @class morph.H
 --- @field [string] fun(attributes?: morph.TagAttributes, children?: morph.Tree): morph.Tag
 --- @overload fun(name: string, attributes?: morph.TagAttributes, children?: morph.Tree): morph.Tag
---- @overload fun<TProps, TState>(name: morph.Component<TProps, TState>, attributes?: TProps & morph.TagAttributes, children?: morph.Tree): morph.Tag
+--- @overload fun<TProps, TState>(name: morph.Component<TProps, TState>, attributes?: TProps & morph.ComponentAttributes, children?: morph.Tree): morph.Tag
 
 --- @type morph.H
 local h = setmetatable({}, {
@@ -724,7 +728,6 @@ Morph.__index = Morph
 --- @field debounce_ms integer Resolved debounce for this mount (0 = synchronous)
 --- @field debounce_timer table? Pending maxWait debounce timer
 --- @field last_invoke_time integer uv.now() of the last render, seeding the debounce window
---- @field teardown_done boolean Idempotence guard: buffer deletion and explicit unmount can both tear down
 --- @field mounted boolean True while mounted; stale rerenders no-op after unmount
 --- @field rendering boolean True while a render runs
 --- @field render_again boolean A rerender was asked for while one ran
@@ -749,7 +752,6 @@ function Reconciler.new(document, tree, opts)
     debounce_ms = opts.debounce_ms or 0,
     debounce_timer = nil,
     last_invoke_time = 0,
-    teardown_done = false,
     mounted = false,
     rendering = false,
     render_again = false,
@@ -1061,6 +1063,13 @@ function Reconciler:rerender()
     return
   end
 
+  -- A render takes the live text as its new baseline, so an edit that waits
+  -- for TextChanged must be judged first. An example is a macro that types
+  -- and then presses a key that renders: the text would otherwise be lost, or
+  -- undo would miss it. The edit's on_change can unmount the document.
+  self.document:_flush_edits()
+  if not self.mounted then return end
+
   self.rendering = true
   local ok, err = pcall(function()
     repeat
@@ -1110,8 +1119,7 @@ end
 --- buffer content as-is. Idempotent, because buffer deletion and an explicit
 --- unmount can both run it.
 function Reconciler:teardown()
-  if self.teardown_done then return end
-  self.teardown_done = true
+  if not self.mounted then return end
   self.mounted = false
 
   if vim.api.nvim_buf_is_valid(self.document.bufnr) then
@@ -1477,6 +1485,9 @@ function Morph.changed_rows(old_lines, new_lines)
   local top0 = math.max(0, prefix - removed)
   local bottom0 = m - suffix
   if region_old == region_new and suffix > 0 then bottom0 = bottom0 - 1 end
+  -- Deleting every line leaves one empty line and moves all marks past it. When
+  -- the old text ended in a blank line, the trim takes the two for the same one.
+  if m == 1 and new_lines[1] == '' then bottom0 = 1 end
   return top0, bottom0
 end
 
@@ -2157,6 +2168,7 @@ end
 ---   navigation, never on a change in flight.
 --- @field text_changed_autocmd_id integer
 --- @field cursor_moved_autocmd_id integer
+--- @field flush fun() Report the edits so far now, instead of at TextChanged
 --- @field cleanup fun() Remove the watcher
 
 --- Create a buffer watcher that calls `callback` once per burst of user edits
@@ -2201,24 +2213,23 @@ local function create_buf_watcher(bufnr, is_rendering, callback)
     )
   end
 
+  function watcher.flush()
+    if watcher.pending_edits == 0 then
+      -- No change, or the window held only morph's own render writes
+      -- (already accounted for); policing that would revert a legitimate
+      -- re-render. Mixed windows still run -- the diff reads what came out.
+      return
+    end
+    watcher.pending_edits = 0
+    -- One TextChanged window is the unit of user action; the count's only
+    -- job was to prove a user edit happened.
+    callback()
+  end
+
   -- Report the closed burst once TextChanged says the buffer is stable.
   watcher.text_changed_autocmd_id = vim.api.nvim_create_autocmd(
     { 'TextChanged', 'TextChangedI', 'TextChangedP' },
-    {
-      buffer = bufnr,
-      callback = function()
-        if watcher.pending_edits == 0 then
-          -- No change, or the window held only morph's own render writes
-          -- (already accounted for); policing that would revert a legitimate
-          -- re-render. Mixed windows still run -- the diff reads what came out.
-          return
-        end
-        watcher.pending_edits = 0
-        -- One TextChanged window is the unit of user action; the count's only
-        -- job was to prove a user edit happened.
-        callback()
-      end,
-    }
+    { buffer = bufnr, callback = function() watcher.flush() end }
   )
 
   -- Track the settled cursor for readonly reverts' pre-edit snapshot: by the
@@ -2256,6 +2267,12 @@ function Morph:_ensure_buf_watcher()
     function() self:_on_bytes_burst() end
   )
   table.insert(self.cleanup_hooks, self.buf_watcher.cleanup)
+end
+
+--- @private
+--- Judge an edit that still waits for TextChanged.
+function Morph:_flush_edits()
+  if self.buf_watcher then self.buf_watcher.flush() end
 end
 
 --------------------------------------------------------------------------------
@@ -2547,16 +2564,21 @@ end
 -- plain id-set diff -- new ids enter at birth, orphaned ids go inert, and no
 -- structural change needs a rebuild.
 
+--- @class morph.probe.Region
+--- @field tag morph.Tag
+--- @field id string The region's identity in stored entries: the declared
+---   `attributes.id`, or a minted id.
+--- @field declared? string The tag's own `attributes.id`. It differs from `id`
+---   once the region has been locked and unlocked.
+--- @field stamp? string The reconciler's hex sequence id for the node chain,
+---   matched by the next render's resolution.
+
 --- @class morph.Probe
 --- @field bufnr integer The hidden probe buffer
---- @field regions { tag: morph.Tag, id: string, stamp: string? }[] Region records
----   in render order; `id` is the region's identity in stored entries (the
----   declared `attributes.id` or a minted id), and `stamp` is the reconciler's
----   hex sequence id for the node chain, matched by the next render's resolution.
+--- @field regions morph.probe.Region[] Region records, in render order.
 --- @field private birth {[string]: string} Per-id birth text: the deepest state
 ---   undo reaches for a region whose id has no recorded entry.
 --- @field private id_seq integer Counter for minted region ids
---- @field baseline integer Probe `seq_cur` at mount; the undo floor
 --- @field last_main_seq integer Main `seq_cur` as of the last mirror/replay
 --- @field entry_open boolean Whether the probe tip matches the main's current entry
 --- @field private _tip_cache? {[string]: string} Last written tip states; see _texts()
@@ -2596,8 +2618,9 @@ function Probe:_texts()
 end
 
 --- Replace the stored region states, opening a new undo entry or joining the
---- current one (`undojoin` merges into the previous entry; touching
---- `&undolevels` forces a fresh one).
+--- current one. `undojoin` merges into the previous entry, and setting the local
+--- 'undolevels' forces a fresh one. The global option would also end the undo
+--- step of an insert in progress in the main buffer, on Neovim 0.13 and later.
 --- @param states {[string]: string} Region states keyed by region id
 --- @param join? boolean Whether to merge into the current probe entry
 function Probe:_write(states, join)
@@ -2605,7 +2628,7 @@ function Probe:_write(states, join)
     if join then
       pcall(vim.api.nvim_command, 'undojoin')
     else
-      vim.cmd 'let &undolevels = &undolevels'
+      vim.bo[self.bufnr].undolevels = vim.bo[self.bufnr].undolevels
     end
     vim.api.nvim_buf_set_lines(self.bufnr, 0, -1, false, { vim.json.encode(states) })
   end)
@@ -2631,24 +2654,29 @@ function Probe.new(tags)
     regions = {},
     birth = {},
     id_seq = 0,
-    baseline = 0,
     last_main_seq = 0,
     entry_open = false,
   }, Probe)
 
-  -- Resolve identities, then write the mount state: the single entry the
-  -- probe starts on. The empty store always differs, so mirror writes it and
-  -- opens the entry.
+  -- Resolve identities, then write the mount state. The empty store always
+  -- differs, so mirror writes it.
   self:sync(tags)
+  -- Without undo levels, the write clears the history, so undo stops here.
+  local undolevels = vim.bo[bufnr].undolevels
+  vim.bo[bufnr].undolevels = -1
   self:mirror(0)
-  self.baseline = undotree(self.bufnr).seq_cur
+  vim.bo[bufnr].undolevels = undolevels
+  self.entry_open = false
   return self
 end
 
 --- Resolve each rendered region's identity and re-point the probe's records.
 --- Resolution, in order of authority:
---- 1. A declared `attributes.id` is used as-is (no content check), so app-side
----    text normalization cannot break history.
+--- 1. A declared `attributes.id` keeps its history from render to render (no
+---    content check), so app-side text normalization cannot break history. A
+---    region that comes back, such as one that was locked for a while, mints
+---    instead: its text may have changed in the meantime, and undoing an old
+---    entry would take that change back.
 --- 2. A node carrying a reconciler stamp inherits the id recorded for that
 ---    stamp -- but only while the stored tip still describes the region, which
 ---    is what makes refills safe (a swap or prepend fails the check and remints
@@ -2665,15 +2693,20 @@ function Probe:sync(tags)
     if rec.stamp then id_by_stamp[rec.stamp] = rec.id end
   end
   local prev_regions = self.regions
+  local id_by_declared = {} --- @type {[string]: string}
+  for _, rec in ipairs(prev_regions) do
+    if rec.declared then id_by_declared[rec.declared] = rec.id end
+  end
 
   local taken = {} --- @type {[string]: boolean}
-  local regions = {} --- @type { tag: morph.Tag, id: string, stamp: string? }[]
+  local regions = {} --- @type morph.probe.Region[]
   for i, tag in ipairs(tags) do
     local text = tag.curr_text or ''
     local id
     local declared = tag.attributes.id
-    if type(declared) == 'string' then
-      id = declared
+    if declared then
+      id = id_by_declared[declared]
+      if not id and not self.birth[declared] then id = declared end
     elseif tag.stamp then
       local prev_id = id_by_stamp[tag.stamp]
       if prev_id and tip[prev_id] == text then id = prev_id end
@@ -2686,7 +2719,7 @@ function Probe:sync(tags)
     -- First sighting of an id records its floor: entries that predate it
     -- leave the region at this text.
     self.birth[id] = self.birth[id] or text
-    table.insert(regions, { tag = tag, id = id, stamp = tag.stamp })
+    table.insert(regions, { tag = tag, id = id, declared = declared, stamp = tag.stamp })
   end
   self.regions = regions
 end
@@ -2713,38 +2746,20 @@ function Probe:mirror(main_seq)
   self.last_main_seq = main_seq
 end
 
---- Move the probe to the previous/next entry (or an absolute entry) and return
---- the resulting region states (id -> text).
---- @param direction 'undo'|'redo'
---- @param abs_target? integer Jump to this exact `seq_cur` instead of one relative step
---- @return {[string]: string}? states The region states after the move, nil when the probe did not move
-function Probe:replay(direction, abs_target)
-  local tree = undotree(self.bufnr)
-  -- Traversal runs in the probe buffer's context; pcall because `undo`/`redo`
-  -- error (E663/E664) at the ends of the tree even when the move is guarded.
-  local function run(cmd)
-    vim.api.nvim_buf_call(self.bufnr, function() pcall(vim.api.nvim_command, cmd) end)
-  end
-  if abs_target then
-    -- `:undo N` addresses an absolute undo state, not a step count. Clamp into
-    -- [baseline, seq_last]: below the floor loses the mount state, above the
-    -- tip is undefined.
-    local target = math.max(self.baseline, math.min(abs_target, tree.seq_last))
-    if target == tree.seq_cur then return nil end
-    run('undo ' .. target)
-  elseif direction == 'undo' then
-    if tree.seq_cur <= self.baseline then return nil end
-    -- Exact-jump to the entry strictly below the current one, so the replay
-    -- cannot drift by a step the way repeated blind `u`s could.
-    local target = self.baseline
-    for _, entry in ipairs(tree.entries) do
-      if entry.seq > target and entry.seq < tree.seq_cur then target = entry.seq end
-    end
-    run('undo ' .. target)
-  else
-    if tree.seq_cur >= tree.seq_last then return nil end
-    run 'redo'
-  end
+--- Run a native undo command in the probe, and return the resulting region
+--- states (id -> text).
+--- @param command vim.api.keyset.cmd
+--- @return {[string]: string}? states nil when the probe did not move
+function Probe:replay(command)
+  local before = undotree(self.bufnr).seq_cur
+  -- Silent, because Neovim's messages would describe this hidden buffer.
+  command.mods = { silent = true, emsg_silent = true }
+  vim.api.nvim_buf_call(self.bufnr, function()
+    -- While an entry is open, a counted `u` only closes it and undoes one step.
+    vim.bo[self.bufnr].undolevels = vim.bo[self.bufnr].undolevels
+    pcall(vim.api.nvim_cmd, command, {})
+  end)
+  if undotree(self.bufnr).seq_cur == before then return nil end
 
   -- The writeback will write the main buffer, so the main tree advances; mark
   -- the probe disconnected from the current main entry so the next user edit
@@ -2755,15 +2770,8 @@ function Probe:replay(direction, abs_target)
   return self:_texts()
 end
 
---- Ex-commands that move the undo pointer, and how each is read. `absolute`
---- marks the forms whose numeric argument is an undo-state address rather than
---- a relative step count (`:undo N`, `:redo N`).
-local TRAVERSALS = {
-  undo = { direction = 'undo', absolute = true },
-  redo = { direction = 'redo', absolute = true },
-  earlier = { direction = 'undo' },
-  later = { direction = 'redo' },
-}
+--- Ex-commands that move the undo pointer.
+local TRAVERSALS = { undo = true, redo = true, earlier = true, later = true }
 
 --- @private
 --- Install buffer-local mappings that reroute traversal keys through the probe:
@@ -2772,9 +2780,16 @@ local TRAVERSALS = {
 --- Called after `restore_buffer_keymaps`, which wipes buffer keymaps each render.
 function Morph:_install_probe_keymaps()
   local opts = { buffer = self.bufnr, nowait = true, silent = true } --[[@as vim.keymap.set.Opts]]
-  local traversal_keys = { u = 'undo', ['g-'] = 'undo', ['<C-r>'] = 'redo', ['g+'] = 'redo' }
-  for lhs, direction in pairs(traversal_keys) do
-    vim.keymap.set('n', lhs, function() self:_probe_traverse(direction) end, opts)
+  for _, lhs in ipairs { 'u', '<C-r>', 'g-', 'g+' } do
+    local keys = vim.keycode(lhs)
+    vim.keymap.set(
+      'n',
+      lhs,
+      function()
+        self:_probe_traverse { cmd = 'normal', bang = true, args = { vim.v.count1 .. keys } }
+      end,
+      opts
+    )
   end
 end
 
@@ -2795,32 +2810,14 @@ function Morph:_install_probe_cmdline()
       -- Only act while this instance's buffer is current and a probe exists.
       if vim.api.nvim_get_current_buf() ~= self.bufnr or not self.probe then return end
       local ok, parsed = pcall(vim.api.nvim_parse_cmd, vim.fn.getcmdline(), {})
-      local spec = ok and parsed and TRAVERSALS[parsed.cmd]
-      if not spec then return end
-
-      -- `:undo N`/`:redo N` address an absolute undo state; `:earlier N`/
-      -- `:later N` count N relative steps. A bare `:undo`/`:redo` has no count
-      -- (nil on newer Neovim, 0 on older), so only a positive count is an
-      -- absolute target; the relative forms carry their step count as the
-      -- first argument.
-      local absolute = spec.absolute and type(parsed.count) == 'number' and parsed.count > 0
-      -- nvim_parse_cmd reports counts as numbers, and the relative forms carry
-      -- their step count as a string argument.
-      local raw = absolute and parsed.count or tonumber(parsed.args and parsed.args[1] or '')
-      local steps = math.max(1, math.floor(raw or 1))
+      if not ok or not TRAVERSALS[parsed.cmd] then return end
 
       -- Neutralize the pending command so Neovim's own traversal never runs
-      -- (rewriting the command line shadows the builtin), then replay the
+      -- (rewriting the command line shadows the builtin), then run it in the
       -- probe once the command line has closed.
       pcall(vim.fn.setcmdline, 'echo ""')
       vim.schedule(function()
-        if absolute then
-          self:_probe_traverse(spec.direction, steps)
-          return
-        end
-        for _ = 1, steps do
-          self:_probe_traverse(spec.direction)
-        end
+        self:_probe_traverse(parsed --[[@as vim.api.keyset.cmd]])
       end)
     end,
   })
@@ -2832,15 +2829,14 @@ function Morph:_install_probe_cmdline()
 end
 
 --- @private
---- Traverse the probe by one entry and apply the result to the main buffer.
+--- Run a native undo command in the probe, and apply the result to the main buffer.
 --- Writing a region back also fires its `on_change`, so the app re-syncs state
 --- and any chrome embedding the region text re-renders to match.
---- @param direction 'undo'|'redo'
---- @param abs_target? integer For `:undo N`/`:redo N`: the absolute state to reach
-function Morph:_probe_traverse(direction, abs_target)
+--- @param command vim.api.keyset.cmd
+function Morph:_probe_traverse(command)
   local probe = self.probe
   if not probe then return end
-  local states = probe:replay(direction, abs_target)
+  local states = probe:replay(command)
   if not states then return end
 
   -- Determine which regions actually changed, then apply them under `changing`
@@ -2970,7 +2966,8 @@ end
 -- THE ANNEX -- CLIENTS OF THE PUBLIC API
 --------------------------------------------------------------------------------
 -- Components and hook helpers built on the public surface user code sees:
--- nothing here reaches into private state. FloatingWindow depends on Portal and
+-- nothing here reaches into private state, except that Slot asks the document
+-- to judge the latest edit first. FloatingWindow depends on Portal and
 -- on the hook helpers, so read the hooks first.
 
 --------------------------------------------------------------------------------
@@ -3067,6 +3064,89 @@ function Morph.Portal(ctx)
 
   if portal_state.update then portal_state.update(ctx.children) end
   return nil
+end
+
+--------------------------------------------------------------------------------
+-- Slot
+--------------------------------------------------------------------------------
+-- An editable region that stores its own text, so the app does not have to.
+-- It is an ordinary component: on_change keeps what the user typed.
+
+--- The new text, or a function from the current text to the new text.
+--- @alias morph.SlotChange string|fun(text: string): string
+
+--- What `on_mount` gets, to read and change the slot's text later.
+--- @class morph.SlotHandle
+--- @field get fun(self: morph.SlotHandle): string
+--- @field set fun(self: morph.SlotHandle, change: morph.SlotChange)
+
+--- @class (exact) morph.SlotProps
+--- @field readonly? boolean Stops the user's edits, but not `set`.
+--- @field initial? string The text of the first render. Later values are ignored.
+--- @field on_mount? fun(slot: morph.SlotHandle)
+
+--- @class morph.SlotState
+--- @field id string Keeps the slot's undo history when `set` changes its text.
+--- @field text string
+--- @field pending morph.SlotChange[] Changes from `set` that the next render writes.
+
+--- Distinguishes each Slot instance's element from every other element's id.
+local slot_seq = 0
+
+--- An editable region whose text the user and the app share.
+--- @param ctx morph.Ctx<morph.SlotProps, morph.SlotState>
+--- @return morph.Tree
+function Morph.Slot(ctx)
+  if ctx.phase == 'unmount' then return nil end
+
+  --- @return string
+  local function get()
+    local state = assert(ctx.state)
+    local text = state.text
+    -- What the user types between `set` and the render changes `state.text`, so
+    -- a change waits and runs on the text at that time.
+    for _, change in ipairs(state.pending) do
+      if type(change) == 'function' then
+        text = change(text)
+      else
+        text = change
+      end
+    end
+    return text
+  end
+
+  if ctx.phase == 'mount' then
+    slot_seq = slot_seq + 1
+    ctx.state = {
+      id = 'morph-slot-' .. tostring(slot_seq),
+      text = ctx.props.initial or '',
+      pending = {},
+    }
+    if ctx.props.on_mount then
+      ctx.props.on_mount {
+        get = function()
+          if ctx.document then ctx.document:_flush_edits() end
+          return get()
+        end,
+        set = function(_, change)
+          if ctx.phase == 'unmount' then return end
+          table.insert(assert(ctx.state).pending, change)
+          ctx:refresh()
+        end,
+      }
+    end
+  end
+
+  local state = assert(ctx.state)
+  state.text, state.pending = get(), {}
+  return h('text', {
+    id = state.id,
+    readonly = ctx.props.readonly or false,
+    on_change = function(e)
+      state.text = e.text
+      ctx:refresh()
+    end,
+  }, state.text)
 end
 
 --------------------------------------------------------------------------------

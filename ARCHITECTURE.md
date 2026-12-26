@@ -50,7 +50,7 @@ its role:
 | V     | The `Morph` instance: render, mount, element queries, key dispatch    |
 | VI    | The change guard: buffer watcher and readonly policing                |
 | VII   | The undo probe: region-scoped undo/redo                               |
-| Annex | `ErrorBoundary`, `Portal`, `FloatingWindow`, and hook helpers         |
+| Annex | `ErrorBoundary`, `Portal`, `Slot`, `FloatingWindow`, `Img`, and hook helpers |
 
 ## Core Concepts
 
@@ -347,4 +347,4 @@ Uses left gravity for start (stays put when text inserted before) and right grav
 
 ### TextChanged Batching
 
-`on_bytes` fires during buffer modification when the buffer is in an inconsistent state. Callbacks are deferred to `TextChanged` autocmd when the buffer is stable.
+`on_bytes` fires during buffer modification when the buffer is in an inconsistent state. Callbacks are deferred to `TextChanged` autocmd when the buffer is stable. A mounted app's render that comes first runs the waiting callback itself, because the render takes the live text as its new baseline.

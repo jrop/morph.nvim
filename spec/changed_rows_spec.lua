@@ -65,6 +65,13 @@ describe('changed_rows', function()
     assert.deep_equal({ top0, bottom0 }, { 0, 1 })
   end)
 
+  it('reaches one row past the end when everything is deleted above a blank line', function()
+    -- The empty line that nvim leaves is not the old blank line, although they
+    -- are equal. All extmarks are one row past the end.
+    local top0, bottom0 = D({ 'a', 'b', '' }, { '' })
+    assert.deep_equal({ top0, bottom0 }, { 0, 1 })
+  end)
+
   it('spans every row of a multi-row replace', function()
     local top0, bottom0 = D({ 'a', 'b1', 'b2', 'c' }, { 'a', 'B1', 'B2', 'c' })
     assert.deep_equal({ top0, bottom0 }, { 1, 2 })
