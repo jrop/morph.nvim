@@ -49,7 +49,7 @@ describe('types', function()
     -- because the repo's lint must not see their deliberate errors.
     local project = vim.fn.tempname()
     vim.fn.mkdir(project, 'p')
-    vim.fn.writefile({ '{ "name": "fixtures" }' }, project .. '/nvelope.json')
+    vim.fn.writefile({ '{ "name": "fixtures", "libs": ["neovim"] }' }, project .. '/nvelope.json')
     copy_files(ROOT .. '/lua', project .. '/lua')
     copy_files(FIXTURES, project)
 

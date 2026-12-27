@@ -1014,8 +1014,9 @@ function Reconciler:reconcile_component(old_tree, new_tag)
   -- ErrorBoundary: catch descendant render errors, show fallback instead of crashing
   local result
   if Component == Morph.ErrorBoundary then
-    local ok, res = pcall(self.reconcile, self, ctx.prev_rendered_children, rendered_children)
-    if not ok then
+    local reconciled, res =
+      pcall(self.reconcile, self, ctx.prev_rendered_children, rendered_children)
+    if not reconciled then
       local state = ctx.state --[[@as morph.ErrorBoundaryState]]
       state.has_error = true
       local is_render_error = getmetatable(res) == RenderError
@@ -1684,15 +1685,16 @@ function Morph.new(bufnr, opts)
   if bufnr == nil or bufnr == 0 then bufnr = vim.api.nvim_get_current_buf() end
 
   -- Each buffer gets its own namespace for extmarks
-  --- @type { _renderer_ns?: integer }
   local buffer_vars = assert(vim.b[bufnr])
-  if buffer_vars._renderer_ns == nil then
-    buffer_vars._renderer_ns = vim.api.nvim_create_namespace('morph:' .. tostring(bufnr))
+  local ns = buffer_vars._renderer_ns --[[@as integer?]]
+  if ns == nil then
+    ns = vim.api.nvim_create_namespace('morph:' .. tostring(bufnr))
+    buffer_vars._renderer_ns = ns
   end
 
   local self = setmetatable({
     bufnr = bufnr,
-    ns = buffer_vars._renderer_ns,
+    ns = ns,
     -- Renderer-level readonly default: when true, every tag without an
     -- explicit readonly attribute is locked (readonly = false carves holes).
     readonly_default = init_opts.readonly,

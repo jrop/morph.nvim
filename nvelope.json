@@ -13,6 +13,9 @@
       "repo": "jrop/test.nvim"
     }
   },
+  "libs": [
+    "neovim"
+  ],
   "name": "morph",
   "scripts": {
     "bench": "nvim --headless -l benches/change_pipeline.lua",
