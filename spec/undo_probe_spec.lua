@@ -7,7 +7,7 @@
 --- `TextChanged`/`TextChangedI` autocmds and real undo/redo. Every `run`
 --- closure is self-contained (`string.dump` drops upvalues); the Morph handle
 --- lives in the child global `_G.m`.
-local Test = require 'morph.vendor.test'
+local Test = require 'nvl.test'
 local describe, it = Test.describe, Test.it
 local before_each, after_each = Test.before_each, Test.after_each
 local assert = Test.assert
@@ -16,7 +16,7 @@ local util = dofile 'spec/util.lua'
 
 --- Drain the edit's echo re-render, run the app's chrome refresh, drain that.
 --- The run closure stays self-contained (no upvalues).
---- @param nv test.Nvim
+--- @param nv nvl.test.Nvim
 local function drain_refresh(nv)
   nv:drain(150)
   nv:run(function() _G.refresh() end)
@@ -24,7 +24,7 @@ local function drain_refresh(nv)
 end
 
 --- Move the child's cursor to the region named `r` (element-lookup variant).
---- @param nv test.Nvim
+--- @param nv nvl.test.Nvim
 local function cursor_to_r(nv)
   nv:run(function()
     local util = dofile 'spec/util.lua'
@@ -39,7 +39,7 @@ end
 --- region `r` whose on_change echoes into app state, plus 'status: ...'
 --- chrome; `_G.refresh` re-renders the chrome the way async data would, and
 --- the cursor starts on the region.
---- @param nv test.Nvim
+--- @param nv nvl.test.Nvim
 --- @param remount? boolean  unmount + remount the same instance after the
 ---   first mount (the interception-reinstallation test's subject)
 local function mount_status_filter(nv, remount)
@@ -87,7 +87,7 @@ local function mount_status_filter(nv, remount)
 end
 
 describe('region-aware undo', function()
-  --- @type test.Nvim
+  --- @type nvl.test.Nvim
   local nv
 
   before_each(function() nv = util.start {} end)

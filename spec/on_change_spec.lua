@@ -13,7 +13,7 @@
 --- closure body and the Morph handle lives in the child global `_G.m`.
 --- Programmatic mode changes / scheduled work are only observable across an
 --- RPC round-trip (a later `run`), not within the same call.
-local Test = require 'morph.vendor.test'
+local Test = require 'nvl.test'
 local describe, it = Test.describe, Test.it
 local before_each, after_each = Test.before_each, Test.after_each
 local assert = Test.assert
@@ -21,7 +21,7 @@ local assert = Test.assert
 local util = dofile 'spec/util.lua'
 
 describe('on_change events', function()
-  --- @type test.Nvim
+  --- @type nvl.test.Nvim
   local nv
 
   before_each(function() nv = util.start {} end)
@@ -565,7 +565,7 @@ describe('on_change events', function()
 end)
 
 describe('undo/redo', function()
-  --- @type test.Nvim
+  --- @type nvl.test.Nvim
   local nv
 
   before_each(function() nv = util.start {} end)
@@ -615,7 +615,7 @@ describe('undo/redo', function()
 end)
 
 describe('spec/util.lua', function()
-  --- @type test.Nvim
+  --- @type nvl.test.Nvim
   local nv
 
   before_each(function() nv = util.start {} end)

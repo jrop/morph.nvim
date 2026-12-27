@@ -13,7 +13,7 @@
 --- completes or whether it only ever re-defers. It runs in a child
 --- `nvim --headless --embed` so module state is pristine; each `run`
 --- closure is self-contained (`string.dump` drops upvalues).
-local Test = require 'morph.vendor.test'
+local Test = require 'nvl.test'
 local describe, it = Test.describe, Test.it
 local before_each, after_each = Test.before_each, Test.after_each
 local assert = Test.assert
@@ -21,7 +21,7 @@ local assert = Test.assert
 local util = dofile 'spec/util.lua'
 
 describe('Morph:mount readiness retry', function()
-  --- @type test.Nvim
+  --- @type nvl.test.Nvim
   local nv
 
   before_each(function() nv = util.start {} end)

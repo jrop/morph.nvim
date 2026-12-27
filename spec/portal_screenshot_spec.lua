@@ -7,7 +7,7 @@
 ---
 --- Every run must be fully self-contained (string.dump does not
 --- capture upvalues). All requires and data are defined inside the closure.
-local Test = require 'morph.vendor.test'
+local Test = require 'nvl.test'
 local describe, it = Test.describe, Test.it
 local before_each, after_each = Test.before_each, Test.after_each
 local assert = Test.assert
@@ -15,7 +15,7 @@ local assert = Test.assert
 local util = dofile 'spec/util.lua'
 
 describe('Portal screenshot', function()
-  --- @type test.Nvim?
+  --- @type nvl.test.Nvim?
   local nv
 
   before_each(function() nv = util.start { columns = 80, rows = 24 } end)

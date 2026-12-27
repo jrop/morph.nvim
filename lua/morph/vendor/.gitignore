@@ -1,14 +1,1 @@
 # Written by `nvl install`: the files only development uses.
-/github+com/jrop/args+nvim@6a21611b6938/args.lua
-/github+com/jrop/test+nvim@843505464852/test/assert.lua
-/github+com/jrop/test+nvim@843505464852/test/cli.lua
-/github+com/jrop/test+nvim@843505464852/test/color.lua
-/github+com/jrop/test+nvim@843505464852/test/coverage.lua
-/github+com/jrop/test+nvim@843505464852/test/drain.lua
-/github+com/jrop/test+nvim@843505464852/test/executor.lua
-/github+com/jrop/test+nvim@843505464852/test/init.lua
-/github+com/jrop/test+nvim@843505464852/test/nvim.lua
-/github+com/jrop/test+nvim@843505464852/test/report.lua
-/github+com/jrop/test+nvim@843505464852/test/suite.lua
-/github+com/jrop/test+nvim@843505464852/test/types.lua
-/test.lua

@@ -15,18 +15,18 @@ When asked to add a feature, start with adding a failing test, then the feature.
 - `nvl run test` - Run the specs against Neovim 0.12.5
 - `nvl run test:all` - Run the specs against 0.10.4, 0.11.7, 0.12.5, and
   nightly
+- `nvl run test:coverage` - run the specs with line coverage of `lua/`
 - `nvl run --neovim <version> test` - Run the specs against one
   Neovim version, which `nvl` installs first
-- `nvl run test:coverage` - Run the 0.12.5 specs with line coverage
 - `nvl run bench` - Run the headless benchmarks
 
-The specs run on test.nvim's own runner, so the suite needs no Lua, luarocks,
-or busted install. Run one spec file, or narrow by case name (a plain substring
-of the full name), by invoking the vendored file directly:
+`nvl test` runs the specs, each file in a Neovim of its own, so the suite needs no
+Lua, luarocks, or busted install. Run one spec file, or narrow by case name (a plain
+substring of the full name), with:
 
 ```sh
-mise exec -- nvim --clean -l lua/morph/vendor/test.lua spec/on_change_spec.lua
-mise exec -- nvim --clean -l lua/morph/vendor/test.lua --filter 'region-aware undo'
+mise exec -- nvl test spec/on_change_spec.lua
+mise exec -- nvl test --filter 'region-aware undo'
 ```
 
 ## Vendored Dependencies
@@ -35,17 +35,15 @@ mise exec -- nvim --clean -l lua/morph/vendor/test.lua --filter 'region-aware un
 `nvelope.json` and pinned by `nvelope.lock.json`, so change a pin and run
 `nvl install` rather than editing a file there. `lua/morph/vendor/img.lua` is
 img.nvim, a runtime dependency: `Morph.Img` draws through it, so it ships in
-every release and in the bundled artifact. test.nvim (below) is a dev
-dependency, so no release or artifact includes it.
+every release and in the bundled artifact.
 
 ## Test Framework
 
-`lua/morph/vendor/test.lua` is test.nvim (spec API, assertions, child-nvim RPC
-harness, runner, and coverage), vendored by nvelope from
-`nvelope.json`. The file is generated and `nvl fmt` skips it, so change the pin
-and run `nvl install` rather than editing it.
+`nvl` supplies the test framework while it runs the specs, so nothing is vendored:
+`nvl.test` has the spec API and the assertions, and `nvl.test.neovim` has `Nvim`, which
+drives a child Neovim.
 
-Specs import the spec API from it, i.e., `describe`, `it`, the hooks, and
+Specs import the spec API from `nvl.test`, i.e., `describe`, `it`, the hooks, and
 `assert` are file locals, not busted globals. Two consequences follow:
 
 1. **Assertions take `(got, want)`.** `assert.deep_equal(got, want)` and
@@ -62,7 +60,7 @@ Prefer `assert.ok` over a `nil` check for a value that must be present: it
 fails on `false` as well, so a predicate like `type(x) == 'string' and
 x:match(...)` cannot pass vacuously.
 
-Specs drive children through `test.Nvim` directly. The one morph-specific
+Specs drive children through `Nvim` directly. The one morph-specific
 layer is `spec/util.lua`, which holds the helpers that only make sense for
 morph. An example of this is `util.settled(nv, opts)`: it waits out the
 guard's burst window, then reads back the child's text and recorded
@@ -70,7 +68,7 @@ guard's burst window, then reads back the child's text and recorded
 
 1. **Host side:** a spec loads it once at the top with
    `local util = dofile 'spec/util.lua'`, typed by a `--- @type spec.util`
-   line above it, and starts each child with `util.start(opts)`. That call is `test.Nvim.start` with
+   line above it, and starts each child with `util.start(opts)`. That call is `Nvim.start` with
    `NVIM_TEST` set in the child's environment.
 2. **Child side:** each `nv:run` closure loads it again itself with
    `local util = dofile 'spec/util.lua'`, because the closure cannot see the
@@ -89,7 +87,7 @@ the host/child boundary is.
 - **Host (test runner) nvim**: the process running the spec suite. Its
   event loop is driven by the test runner, not real input.
 - **Child (embedded) nvim**: a fresh `nvim --headless --embed` spawned per test
-  via `test.Nvim` (`util.start`), driven over msgpack-RPC. It has a real event
+  via `Nvim` (`util.start`), driven over msgpack-RPC. It has a real event
   loop, real autocmds, and real input — the host's limitations do NOT transfer
   to the child.
 
@@ -135,7 +133,7 @@ the cursor on subsequent `nvim_buf_set_text` calls. This is why host-side specs
 
 ### Child: real autocmds, real input, RPC round-trips flush
 
-The **child** (`test.Nvim`) is also `--headless`, but it has a real
+The **child** (`Nvim`) is also `--headless`, but it has a real
 event loop driven by RPC. Key consequences — all proven by green tests:
 
 - **Programmatic `:startinsert` DOES enter insert** in the child. It is just
@@ -181,7 +179,7 @@ tested in two different ways depending on what is under test:
    fire, bubbling, batching) and no real user-input timing matters.
 
 2. **Child-nvim + real input** (`spec/on_change_spec.lua`): A fresh **child**
-   nvim (via `test.Nvim`) receives real typed input through
+   nvim (via `Nvim`) receives real typed input through
    `nv:input`; real `TextChanged`/`TextChangedI` autocmds and `on_bytes` events
    fire naturally (see "Child" above). Choose this when the behavior depends
    on real input timing or genuine autocmd firing (undo/redo granularity, typed

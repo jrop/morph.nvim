@@ -1,4 +1,4 @@
-local Test = require 'morph.vendor.test'
+local Test = require 'nvl.test'
 local describe, it = Test.describe, Test.it
 local before_each, after_each = Test.before_each, Test.after_each
 local assert = Test.assert
@@ -6,7 +6,7 @@ local assert = Test.assert
 local util = dofile 'spec/util.lua'
 
 describe('key handlers', function()
-  --- @type test.Nvim
+  --- @type nvl.test.Nvim
   local nv
 
   before_each(function()

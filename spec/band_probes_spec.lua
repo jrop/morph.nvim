@@ -8,7 +8,7 @@
 --- word delete, newline, line delete, append past the tree), and check that
 --- every tag whose content changed lies on them. Runs in a child nvim so real keystrokes
 --- and real autocmds drive the bursts (see AGENTS.md's host/child split).
-local Test = require 'morph.vendor.test'
+local Test = require 'nvl.test'
 local describe, it = Test.describe, Test.it
 local before_each, after_each = Test.before_each, Test.after_each
 local assert = Test.assert
@@ -16,7 +16,7 @@ local assert = Test.assert
 local util = dofile 'spec/util.lua'
 
 describe('changed rows', function()
-  --- @type test.Nvim
+  --- @type nvl.test.Nvim
   local nv
 
   before_each(function() nv = util.start {} end)

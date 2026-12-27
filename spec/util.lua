@@ -149,11 +149,11 @@ end
 --- Start a child nvim with `NVIM_TEST` set. Morph exports its internals and
 --- drops its render debounce under that variable, and the specs rely on both,
 --- so every child must see the variable the host specs set for themselves.
---- @param opts? test.NvimStartOpts
---- @return test.Nvim
+--- @param opts? nvl.test.NvimStartOpts
+--- @return nvl.test.Nvim
 function M.start(opts)
-  local Test = require 'morph.vendor.test'
-  return Test.Nvim.start(vim.tbl_extend('force', { env = { NVIM_TEST = 'true' } }, opts or {}))
+  local Nvim = require('nvl.test.neovim').Nvim
+  return Nvim.start(vim.tbl_extend('force', { env = { NVIM_TEST = 'true' } }, opts or {}))
 end
 
 --- Poll across RPC round trips until the guard has judged every captured
@@ -169,7 +169,7 @@ end
 --- decide whether a half-processed burst is a failure (see observe-style
 --- readbacks) or irrelevant. Requires the spec's instance in `_G.m` (the
 --- convention every child spec follows); without one it passes immediately.
---- @param nv test.Nvim
+--- @param nv nvl.test.Nvim
 --- @param ms? integer  per-attempt in-child wait cap (default 50)
 --- @return boolean  true once no burst window is open
 function M.await_guard(nv, ms)
@@ -197,7 +197,7 @@ end
 --- guard's burst window is awaited (see await_guard) -- a pending window
 --- means the action has not fully settled, and its judgment would land after
 --- the read on some nvim versions.
---- @param nv test.Nvim
+--- @param nv nvl.test.Nvim
 --- @param opts? { ms?: integer, cursor?: boolean, clear?: boolean }
 --- @return { text: string, events: spec.util.Event[], cursor: integer[]? }
 function M.settled(nv, opts)

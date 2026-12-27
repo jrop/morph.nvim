@@ -1,6 +1,6 @@
 --- @diagnostic disable: need-check-nil
 
-local Test = require 'morph.vendor.test'
+local Test = require 'nvl.test'
 local describe, it = Test.describe, Test.it
 local assert = Test.assert
 local Morph = require 'morph'

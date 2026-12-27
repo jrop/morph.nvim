@@ -16,7 +16,7 @@
 ---    readonly, so the hole is the only editable text.
 --- 2. A classic renderer leaves the text around a hole editable, so the hole's
 ---    neighbours are editable text that the command happens not to change.
-local Test = require 'morph.vendor.test'
+local Test = require 'nvl.test'
 local describe, it = Test.describe, Test.it
 local before_each, after_each = Test.before_each, Test.after_each
 local assert = Test.assert
@@ -36,7 +36,7 @@ for _, renderer in ipairs {
   { name = 'classic renderer', locked = false },
 } do
   describe('hole attribution under a ' .. renderer.name, function()
-    --- @type test.Nvim
+    --- @type nvl.test.Nvim
     local nv
 
     before_each(function() nv = util.start {} end)

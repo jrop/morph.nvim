@@ -1,7 +1,7 @@
 --- @diagnostic disable: need-check-nil
 --- @diagnostic disable: param-type-mismatch
 
-local Test = require 'morph.vendor.test'
+local Test = require 'nvl.test'
 local describe, it = Test.describe, Test.it
 local before_all, after_all, before_each, after_each =
   Test.before_all, Test.after_all, Test.before_each, Test.after_each
@@ -81,7 +81,7 @@ describe('FloatingWindow', function()
   end)
   after_all(function() vim.env.NVIM_TEST = saved_nvim_test end)
   after_each(function()
-    -- HOST-only artifact (the test runner nvim, not the test.Nvim
+    -- HOST-only artifact (the test runner nvim, not the nvl.test.Nvim
     -- child): `:startinsert` leaves nvim's internal insert-pending state set
     -- even though the host never truly enters insert mode (mode() reports 'n').
     -- The float-close path short-circuits (mode already 'n'), so `:stopinsert`
@@ -453,7 +453,7 @@ end)
 --
 -- The bug only manifests on the `i->n` ModeChanged route, so float A must be
 -- in insert at close time. A's own `on_win_create` calls `startinsert`; that
--- suffices -- in the `test.Nvim` child (a real `--embed`ded nvim)
+-- suffices -- in the `Nvim` child (a real `--embed`ded nvim)
 -- programmatic `startinsert` DOES enter insert, it just is not visible within
 -- the same `run` call. The mode change is only observable across an RPC
 -- round-trip (a later `run`), which acts as the event-loop flush point
@@ -469,7 +469,7 @@ end)
 -- content distinguishes bug from fix. Do not "simplify" this to a mode
 -- assertion.
 describe('FloatingWindow nested open from on_closed', function()
-  --- @type test.Nvim?
+  --- @type nvl.test.Nvim?
   local nv
   before_each(function() nv = util.start { columns = 60, rows = 20 } end)
   after_each(function()
@@ -527,8 +527,8 @@ describe('FloatingWindow nested open from on_closed', function()
     -- attempt so the loop can apply the pending change.
     --- @param predicate fun(): boolean arity-0 function string.dumped into the child
     --- @return boolean
-    local function poll_child(predicate, attempts)
-      for _ = 1, attempts or 150 do
+    local function poll_child(predicate)
+      for _ = 1, 150 do
         if nv:run(predicate) then return true end
       end
       return false
@@ -595,7 +595,7 @@ end)
 -- well past the 500ms fallback, because a fallback that was armed but never
 -- disarmed shows up only as a second, late call.
 describe('FloatingWindow mode restore on close', function()
-  --- @type test.Nvim?
+  --- @type nvl.test.Nvim?
   local nv
   before_each(function()
     nv = util.start { columns = 80, rows = 20 }

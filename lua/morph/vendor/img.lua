@@ -4,14 +4,8 @@
 ---@param _ fun(): T
 ---@return T
 local function __as(_, value) return value end
-local __source = debug.getinfo(1, 'S').source
-if
-  arg
-  and arg[0]
-  and __source:sub(1, 1) == '@'
-  and vim.fn.fnamemodify(__source:sub(2), ':p') == vim.fn.fnamemodify(arg[0], ':p')
-then
-  arg[0] = vim.fs.dirname(__source:sub(2)) .. '/github+com/jrop/img+nvim@db471357c95b/img.lua'
-  return __as(function() return require 'morph.vendor.github+com.jrop.img+nvim@db471357c95b.img' end, dofile(arg[0]))
+if arg and arg[0] and debug.getinfo(1, 'S').source == '@' .. arg[0] then
+  arg[0] = arg[0]:gsub('[^/\\]*$', '') .. 'github+com/jrop/img+nvim@ff44892bc1dd/img.lua'
+  return __as(function() return require 'morph.vendor.github+com.jrop.img+nvim@ff44892bc1dd.img' end, dofile(arg[0]))
 end
-return require 'morph.vendor.github+com.jrop.img+nvim@db471357c95b.img'
+return require 'morph.vendor.github+com.jrop.img+nvim@ff44892bc1dd.img'

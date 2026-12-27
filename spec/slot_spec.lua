@@ -1,5 +1,5 @@
 --- Morph.Slot: text that the buffer owns, inside a tree that morph renders.
-local Test = require 'morph.vendor.test'
+local Test = require 'nvl.test'
 local describe, it = Test.describe, Test.it
 local assert = Test.assert
 --- @type spec.util
@@ -206,7 +206,7 @@ describe('Morph.Slot', function()
   end)
 
   --- A locked title above a slot, where <C-s> renders a new title at once.
-  --- @return test.Nvim
+  --- @return nvl.test.Nvim
   local function start_with_title()
     local nv = util.start()
     nv:run(function()

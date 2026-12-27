@@ -7,7 +7,7 @@
 --- those rows per kind of edit, including the widening that reaches every
 --- extmark the edit could have moved. A pure function, so no child nvim is
 --- needed (see AGENTS.md's host/child split).
-local Test = require 'morph.vendor.test'
+local Test = require 'nvl.test'
 local describe, it = Test.describe, Test.it
 local assert = Test.assert
 local Morph = require 'morph'

@@ -5,7 +5,7 @@
 -- i.e., a type that silently widened to `any` fails as loudly as one that
 -- broke.
 
-local Test = require 'morph.vendor.test'
+local Test = require 'nvl.test'
 local describe, it, before_all = Test.describe, Test.it, Test.before_all
 local assert = Test.assert
 

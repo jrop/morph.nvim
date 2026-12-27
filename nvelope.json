@@ -2,15 +2,8 @@
   "dependencies": {
     "img": {
       "entry": "img",
-      "ref": "v0.2.13",
+      "ref": "v0.2.14",
       "repo": "jrop/img.nvim"
-    }
-  },
-  "dev_dependencies": {
-    "test": {
-      "entry": "test",
-      "ref": "v0.4.11",
-      "repo": "jrop/test.nvim"
     }
   },
   "libs": [
@@ -23,7 +16,7 @@
     "fmt": "nvl fmt",
     "fmt:check": "nvl fmt --check",
     "lint": "nvl check --fail-on-warnings",
-    "test": "nvl build && nvim --clean -l lua/morph/vendor/test.lua --isolate=case",
+    "test": "nvl build && nvl test",
     "test:all": "nvl run --neovim 0.10.4,0.11.7,0.12.5,0.13.0,nightly test",
     "test:coverage": "nvl run test -- --coverage"
   }

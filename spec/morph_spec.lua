@@ -5,7 +5,7 @@
 --- @diagnostic disable: param-type-mismatch
 --- @diagnostic disable: redundant-parameter
 
-local Test = require 'morph.vendor.test'
+local Test = require 'nvl.test'
 local describe, it = Test.describe, Test.it
 local assert = Test.assert
 
