@@ -166,7 +166,7 @@ local function tree_kind(tree)
     -- getinfo returns nil when the function has no debug info; degrade to a
     -- placeholder name rather than crashing inside the error builder.
     local info = debug.getinfo(tree, 'n')
-    local name = (info and info.name) or '<anonymous>'
+    local name = ((info ~= nil or nil) and info.name) or '<anonymous>'
     error(
       'morph.nvim: raw component function "'
         .. name
@@ -178,7 +178,7 @@ local function tree_kind(tree)
   end
   if type(tree) == 'table' then
     if tree.kind ~= 'tag' then return 'array' end
-    return vim.is_callable(tree.name) and 'component' or 'tag'
+    return ((vim.is_callable(tree.name)) and {'component'} or {'tag'})[1]
   end
   error('unknown tree node type: ' .. type(tree))
 end
@@ -212,7 +212,7 @@ local h = setmetatable({}, {
     -- `h(Morph.Img, ...)` when the loaded morph predates Img), which is
     -- fixable only where the call was written.
     if type(name) ~= 'string' and not vim.is_callable(name) then
-      local got = name == nil and 'nil (is the component nil?)' or type(name)
+      local got = ((name == nil) and {'nil (is the component nil?)'} or {type(name)})[1]
       error('morph.nvim: h(): name must be a string or a component function, got ' .. got, 2)
     end
     if attributes ~= nil and type(attributes) ~= 'table' then
@@ -581,7 +581,7 @@ function Ctx:update(new_state)
 
   -- Scheduling is safe in debounce mode too: on_change only arms a timer, so
   -- this moves when the timer is armed, never when the buffer is written.
-  local locked = (self.document and self.document.textlock) or is_textlock()
+  local locked = (function(__nvl_value1) if __nvl_value1 == nil then return nil end return __nvl_value1.textlock end)(self.document) or is_textlock()
   if locked then
     vim.schedule(self.on_change)
   else
@@ -613,9 +613,7 @@ function Ctx:build_error_fallback()
   if type(fallback) == 'function' then return fallback(render_error) end
   if fallback ~= nil then return fallback end
 
-  local name_part = render_error.component_name ~= ''
-    and (' in ' .. render_error.component_name .. '@' .. render_error.phase)
-    or ''
+  local name_part = ((render_error.component_name ~= '') and {(' in ' .. render_error.component_name .. '@' .. render_error.phase)} or {''})[1]
   return {
     h('text', { hl = 'ErrorMsg' }, 'Error' .. name_part),
     '\n',
@@ -774,7 +772,7 @@ end
 --- hashing content or position breaks on the reorders identity exists for.
 --- @return string
 function Reconciler:_mint_stamp()
-  self.stamp_seq = self.stamp_seq + 1
+  do local __nvl_object = self; __nvl_object.stamp_seq = __nvl_object.stamp_seq + (1) end
   return ('%016x'):format(self.stamp_seq)
 end
 
@@ -936,22 +934,22 @@ function Reconciler:reconcile_array(old_nodes, new_nodes)
 
   -- Scan new list, reusing nodes by key or mounting new ones
   local result = {} --- @type morph.Node[]
-  for i = 1, table.maxn(new_nodes) do
+  for i = 1, table.maxn(new_nodes) do repeat
     local new_node = new_nodes[i]
-    if new_node ~= nil then
-      local key = node_kind_key(new_node --[[@as morph.Node]], i)
-      local old_node = old_by_key[key]
+    if new_node == nil then do break end end
 
-      if old_node then
-        -- Key match: update existing node
-        table.insert(result, self:reconcile(old_node, new_node))
-        old_by_key[key] = nil -- Mark as used
-      else
-        -- No key match: mount new node
-        table.insert(result, self:reconcile(nil, new_node))
-      end
+    local key = node_kind_key(new_node --[[@as morph.Node]], i)
+    local old_node = old_by_key[key]
+
+    if old_node then
+      -- Key match: update existing node
+      table.insert(result, self:reconcile(old_node, new_node))
+      old_by_key[key] = nil -- Mark as used
+    else
+      -- No key match: mount new node
+      table.insert(result, self:reconcile(nil, new_node))
     end
-  end
+  until true end
 
   -- Unmount any old nodes that weren't reused
   for _, old_node in pairs(old_by_key) do
@@ -1025,10 +1023,10 @@ function Reconciler:reconcile_component(old_tree, new_tag)
       -- analyzer, which cannot narrow through getmetatable.
       local render_error = res --[[@as morph.RenderError]]
       state.error = {
-        message = is_render_error and render_error.message or tostring(res),
-        component_name = is_render_error and render_error.component_name or '',
-        phase = is_render_error and render_error.phase or '',
-        render_trace = is_render_error and render_error.render_trace or self:_trace_names(),
+        message = ((is_render_error) and {render_error.message} or {tostring(res)})[1],
+        component_name = ((is_render_error) and {render_error.component_name} or {''})[1],
+        phase = ((is_render_error) and {render_error.phase} or {''})[1],
+        render_trace = ((is_render_error) and {render_error.render_trace} or {self:_trace_names()})[1],
       }
       rendered_children = ctx:build_error_fallback()
       result = self:reconcile(ctx.prev_rendered_children, rendered_children)
@@ -1096,7 +1094,7 @@ function Reconciler:schedule_rerender()
     return
   end
 
-  if self.debounce_timer and self.debounce_timer:is_active() then return end
+  if ((function(__nvl_value) if __nvl_value == nil then return nil end return __nvl_value:is_active() end)(self.debounce_timer)) then return end
 
   -- Elapsed time past a full window still waits one window: the trailing
   -- render keeps its spacing rather than firing the instant work arrives.
@@ -1181,10 +1179,10 @@ end
 --- @param opts morph.LevenshteinOpts<T>
 --- @return morph.LevenshteinChange<T>[]
 local function levenshtein(opts)
-  local are_any_equal = opts.are_any_equal == nil and true or opts.are_any_equal
-  local cost_of_add = opts.cost and opts.cost.of_add or 1
-  local cost_of_delete = opts.cost and opts.cost.of_delete or 1
-  local cost_of_change = opts.cost and opts.cost.of_change or function() return 1 end
+  local are_any_equal = (function(__nvl_value1) if __nvl_value1 == nil then return (true) end return __nvl_value1 end)(opts.are_any_equal)
+  local cost_of_add = (function(__nvl_value1) if __nvl_value1 == nil then return nil end return __nvl_value1.of_add end)(opts.cost) or 1
+  local cost_of_delete = (function(__nvl_value1) if __nvl_value1 == nil then return nil end return __nvl_value1.of_delete end)(opts.cost) or 1
+  local cost_of_change = (function(__nvl_value1) if __nvl_value1 == nil then return nil end return __nvl_value1.of_change end)(opts.cost) or function() return 1 end
 
   local from, to = opts.from, opts.to
   local m, n = table.maxn(from), table.maxn(to)
@@ -1232,18 +1230,18 @@ local function levenshtein(opts)
     local can_diag = false
     if above and j > 0 then
       local a, b = from[i], to[j]
-      local change_cost = are_any_equal and a == b and 0
-        or cost_of_change(a --[[@as T]], b --[[@as T]], i, j)
+      local change_cost =
+        ((are_any_equal and a == b) and {0} or {cost_of_change(a --[[@as T]], b --[[@as T]], i, j)})[1]
       can_diag = assert(above[j - 1]) + change_cost == current
     end
 
     -- Choose operation with priority: delete > add > diagonal (change/keep)
     if can_delete then
       table.insert(changes, { kind = 'delete', item = from[i] --[[@as T]], index = i })
-      i = i - 1
+      i = i - (1)
     elseif can_add then
       table.insert(changes, { kind = 'add', item = to[j] --[[@as T]], index = i + 1 })
-      j = j - 1
+      j = j - (1)
     elseif can_diag then
       if not are_any_equal or from[i] ~= to[j] then
         table.insert(
@@ -1293,7 +1291,7 @@ function Morph.markup_to_lines(opts)
       line_buffers[curr_line1] = buf
     end
     table.insert(buf, s)
-    curr_col1 = curr_col1 + #s
+    curr_col1 = curr_col1 + (#s)
     -- Append to all active accumulators (for nested tags)
     for _, acc in ipairs(text_accumulators) do
       table.insert(acc.text, s)
@@ -1301,7 +1299,7 @@ function Morph.markup_to_lines(opts)
   end
 
   local function emit_newline()
-    curr_line1 = curr_line1 + 1
+    curr_line1 = curr_line1 + (1)
     curr_col1 = 1
     for _, acc in ipairs(text_accumulators) do
       table.insert(acc.text, '\n')
@@ -1324,7 +1322,7 @@ function Morph.markup_to_lines(opts)
       -- edit at that edge would have two tags competing for it.
       local wrap = parent_readonly
       local enclosing = tag_stack[#tag_stack]
-      if wrap and not (enclosing and enclosing.literal) then
+      if wrap and not ((enclosing ~= nil or nil) and enclosing.literal) then
         local lit = h('text', {}, node)
         lit.literal = true
         return visit(lit, parent_readonly)
@@ -1405,7 +1403,7 @@ function Morph.markup_to_lines(opts)
   -- table.concat is O(n) and single-allocation in LuaJIT.
   for i = 1, curr_line1 do
     local buf = line_buffers[i]
-    lines[i] = buf and table.concat(buf) or ''
+    lines[i] = ((buf) and {table.concat(buf)} or {''})[1]
   end
 
   return lines
@@ -1435,7 +1433,7 @@ local function trim_common_edges(old_lines, new_lines)
   local n, m = #old_lines, #new_lines
   local prefix = 0
   while prefix < n and prefix < m and old_lines[prefix + 1] == new_lines[prefix + 1] do
-    prefix = prefix + 1
+    prefix = prefix + (1)
   end
   local suffix = 0
   while
@@ -1443,7 +1441,7 @@ local function trim_common_edges(old_lines, new_lines)
     and suffix < m - prefix
     and old_lines[n - suffix] == new_lines[m - suffix]
   do
-    suffix = suffix + 1
+    suffix = suffix + (1)
   end
   return prefix, suffix
 end
@@ -1485,7 +1483,7 @@ function Morph.changed_rows(old_lines, new_lines)
   local removed = math.max(0, region_old - region_new)
   local top0 = math.max(0, prefix - removed)
   local bottom0 = m - suffix
-  if region_old == region_new and suffix > 0 then bottom0 = bottom0 - 1 end
+  if region_old == region_new and suffix > 0 then bottom0 = bottom0 - (1) end
   -- Deleting every line leaves one empty line and moves all marks past it. When
   -- the old text ended in a blank line, the trim takes the two for the same one.
   if m == 1 and new_lines[1] == '' then bottom0 = 1 end
@@ -1547,7 +1545,7 @@ function Morph.patch_lines(bufnr, old_lines, new_lines, opts)
   -- within the visible window is left exactly where nvim put it, so short
   -- documents and ordinary first renders keep their normal cursor placement.
   local visible_top, visible_bottom = nil, nil
-  if opts and opts.first and vim.fn.bufwinid(bufnr) == vim.api.nvim_get_current_win() then
+  if ((opts ~= nil or nil) and opts.first) and vim.fn.bufwinid(bufnr) == vim.api.nvim_get_current_win() then
     local view = vim.fn.winsaveview()
     visible_top = view.topline
     visible_bottom = view.topline + vim.api.nvim_win_get_height(0) - 1
@@ -1923,7 +1921,7 @@ function Morph:render(tree)
   -- If it spans the full buffer, it's the top-level tag.
   local first = pending_extmarks[1]
   local rendered_end = Pos00.new(#lines - 1, #(lines[#lines] or ''))
-  if first and first.start[1] == 0 and first.start[2] == 0 and first.stop == rendered_end then
+  if ((first ~= nil or nil) and first.start[1]) == 0 and first.start[2] == 0 and first.stop == rendered_end then
     self.text_content.top_level_tag = first.tag
   end
 
@@ -1956,7 +1954,7 @@ end
 --- @param opts? morph.MountOpts
 function Morph:mount(tree, opts)
   opts = opts or {}
-  local debounce_ms = opts.debounce_ms or (vim.env.NVIM_TEST and 0 or 16)
+  local debounce_ms = opts.debounce_ms or (((vim.env.NVIM_TEST) and {0} or {16})[1])
   if vim.b[self.bufnr]._morph_mounted then
     error('Morph:mount() can only be called once per buffer', 0)
   end
@@ -2123,25 +2121,25 @@ function Morph:_dispatch_keypress(mode, lhs)
 
   -- Dispatch to handlers, bubbling up until one handles it
   local should_cancel = false
-  for _, elem in ipairs(elements) do
+  for _, elem in ipairs(elements) do local __nvl_break = false repeat
     --- @type unknown
     local handler = vim.tbl_get(elem.attributes, mode .. 'map', lhs)
-    if vim.is_callable(handler) then
-      --- @cast handler fun(event: table): string?
-      local event = { tag = elem, mode = mode, lhs = lhs, bubble_up = true }
-      local result = handler(event)
+    if not vim.is_callable(handler) then do break end end
 
-      if result == '' then
-        -- Handler wants to cancel, but let event bubble in case parent handles it
-        should_cancel = true
-        if not event.bubble_up then break end
-      else
-        return result
-      end
+    --- @cast handler fun(event: table): string?
+    local event = { tag = elem, mode = mode, lhs = lhs, bubble_up = true }
+    local result = handler(event)
+
+    if result == '' then
+      -- Handler wants to cancel, but let event bubble in case parent handles it
+      should_cancel = true
+      if not event.bubble_up then do __nvl_break = true break end end
+    else
+      return result
     end
-  end
+  until true if __nvl_break then break end end
 
-  return should_cancel and '' or lhs
+  return ((should_cancel) and {''} or {lhs})[1]
 end
 
 --------------------------------------------------------------------------------
@@ -2202,7 +2200,7 @@ local function create_buf_watcher(bufnr, is_rendering, callback)
   local attach_ok = vim.api.nvim_buf_attach(bufnr, false, {
     on_bytes = function(...)
       if is_rendering() then return end
-      watcher.pending_edits = watcher.pending_edits + 1
+      do local __nvl_object1 = watcher; __nvl_object1.pending_edits = __nvl_object1.pending_edits + (1) end
     end,
   })
 
@@ -2303,7 +2301,7 @@ function Morph:_revert_violation(violated)
   end
   -- Restore the pre-edit cursor: nvim has already adjusted (and clamped) the
   -- live position by handler time.
-  local restore_cursor = self.buf_watcher and self.buf_watcher.cursor_sample or nil
+  local restore_cursor = (function(__nvl_value1) if __nvl_value1 == nil then return nil end return __nvl_value1.cursor_sample end)(self.buf_watcher) or nil
   local function restore()
     if not restore_cursor then return end
     local win = vim.fn.bufwinid(self.bufnr)
@@ -2517,17 +2515,17 @@ function Morph:_collect_changed_tags(top0, bottom0)
     { bottom0, #bottom_line },
     { details = true, overlap = true }
   )
-  for _, ext in ipairs(raw) do
+  for _, ext in ipairs(raw) do repeat
     local tag = self.text_content.extmark_ids_to_tag[ext[1]]
-    if tag then
-      local extmark = Extmark._from_raw(self.bufnr, ext[1], ext[2], ext[3], ext[4])
-      local new_text = extmark:_text()
-      if tag.curr_text ~= new_text then
-        local mismatch = { extmark = extmark, tag = tag, text = new_text }
-        table.insert(tag.readonly and locked or editable, mismatch)
-      end
+    if not tag then do break end end
+
+    local extmark = Extmark._from_raw(self.bufnr, ext[1], ext[2], ext[3], ext[4])
+    local new_text = extmark:_text()
+    if tag.curr_text ~= new_text then
+      local mismatch = { extmark = extmark, tag = tag, text = new_text }
+      table.insert(((tag.readonly) and {locked} or {editable})[1], mismatch)
     end
-  end
+  until true end
   return editable, locked
 end
 
@@ -2599,7 +2597,7 @@ Probe.__index = Probe
 function Probe:_mint(taken, tip)
   local id = 'r' .. self.id_seq
   while taken[id] or self.birth[id] or tip[id] do
-    self.id_seq = self.id_seq + 1
+    do local __nvl_object = self; __nvl_object.id_seq = __nvl_object.id_seq + (1) end
     id = 'r' .. self.id_seq
   end
   return id
@@ -3118,7 +3116,7 @@ function Morph.Slot(ctx)
   end
 
   if ctx.phase == 'mount' then
-    slot_seq = slot_seq + 1
+    slot_seq = slot_seq + (1)
     ctx.state = {
       id = 'morph-slot-' .. tostring(slot_seq),
       text = ctx.props.initial or '',
@@ -3534,7 +3532,7 @@ function Morph.Img(ctx)
   if named > 1 then error('Morph.Img: pass only one of png, rgba and src', 0) end
 
   if ctx.phase == 'mount' then
-    img_seq = img_seq + 1
+    img_seq = img_seq + (1)
     local available = img.available()
     ctx.state = {
       available = available,
@@ -3614,8 +3612,8 @@ function Morph.Img(ctx)
     end)
   end
 
-  local reserved = ctx.props.reserve == false and ''
-    or (string.rep(' ', width) .. '\n'):rep(height):sub(1, -2)
+  local reserved =
+    ((ctx.props.reserve == false) and {''} or {(string.rep(' ', width) .. '\n'):rep(height):sub(1, -2)})[1]
   return { h('text', { readonly = true, id = state.id }, reserved) }
 end
 

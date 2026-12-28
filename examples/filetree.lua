@@ -19,7 +19,7 @@ end
 
 function Path:kind()
   local stat = vim.uv.fs_stat(self._path)
-  return stat and (stat.type == 'directory' and 'dir' or 'file')
+  return stat and (((stat.type == 'directory') and {'dir'} or {'file'})[1])
 end
 
 function Path:parent()
@@ -87,7 +87,7 @@ end
 --- @param path morph.examples.Path
 function Tree:is_expanded(path)
   local x = self._expanded[path._path]
-  if x == nil then x = false end
+  x = (x ~= nil and x)
   return x
 end
 
@@ -113,7 +113,7 @@ local function FsNode(ctx)
   local hl, icon
   if kind == 'dir' then
     hl = 'Directory'
-    icon = is_expanded and '' or ''
+    icon = ((is_expanded) and {''} or {''})[1]
   else
     hl = 'NonText'
     icon = 'f'

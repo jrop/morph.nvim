@@ -151,7 +151,7 @@ local function App(ctx)
           return ''
         end,
       },
-    }, { '- [', state.toggle and 'X' or ' ', '] Toggle' }),
+    }, { '- [', ((state.toggle) and {'X'} or {' '})[1], '] Toggle' }),
 
     -- Portal: These children will be rendered in buf2, not here!
     h(BufferPortal, { bufnr = ctx.props.buf2 }, {
@@ -166,7 +166,7 @@ local function App(ctx)
       'Counter 2:\n',
       h(Counter), -- Independent counter, also in buf2
       -- Conditional content based on toggle state from buf1
-      state.toggle and '\n\nTOGGLE: EXTRA!' or '',
+      ((state.toggle) and {'\n\nTOGGLE: EXTRA!'} or {''})[1],
     }),
   }
 end

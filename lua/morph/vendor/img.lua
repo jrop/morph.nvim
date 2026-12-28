@@ -5,7 +5,7 @@
 ---@return T
 local function __as(_, value) return value end
 if arg and arg[0] and debug.getinfo(1, 'S').source == '@' .. arg[0] then
-  arg[0] = arg[0]:gsub('[^/\\]*$', '') .. 'github+com/jrop/img+nvim@ff44892bc1dd/img.lua'
-  return __as(function() return require 'morph.vendor.github+com.jrop.img+nvim@ff44892bc1dd.img' end, dofile(arg[0]))
+  arg[0] = arg[0]:gsub('[^/\\]*$', '') .. 'github+com/jrop/img+nvim@de576d66db8b/img.lua'
+  return __as(function() return require 'morph.vendor.github+com.jrop.img+nvim@de576d66db8b.img' end, dofile(arg[0]))
 end
-return require 'morph.vendor.github+com.jrop.img+nvim@ff44892bc1dd.img'
+return require 'morph.vendor.github+com.jrop.img+nvim@de576d66db8b.img'

@@ -31,7 +31,7 @@ still works, which is the point of the placeholder.
 --- to "command line" instead.
 local function example_dir()
   local info = debug.getinfo(1, 'S')
-  local source = (info and info.source or ''):gsub('^@', '')
+  local source = (((info ~= nil or nil) and info.source) or ''):gsub('^@', '')
   return vim.fs.dirname(vim.fs.normalize(vim.fn.fnamemodify(source, ':p')))
 end
 local EXAMPLE_DIR = example_dir()
@@ -51,12 +51,12 @@ local function banner_path()
   local readme = vim.fs.joinpath(root, 'README.md')
   if not vim.uv.fs_stat(readme) then return nil end
 
-  local line = vim.iter(io.lines(readme)):find(function(l) return l and l:match '^!%[' end)
-  local base = line and line:match '^!%[[^%]]*%]%(%./?(.-)%)'
+  local line = vim.iter(io.lines(readme)):find(function(l) return ((l ~= nil or nil) and l:match '^!%[') end)
+  local base = ((line ~= nil or nil) and line:match '^!%[[^%]]*%]%(%./?(.-)%)')
   if not base then return nil end
 
   local path = vim.fs.joinpath(root, base)
-  return vim.uv.fs_stat(path) and path or nil
+  return ((vim.uv.fs_stat(path)) and {path} or {nil})[1]
 end
 
 --- The PNG magic number, used to skip conversion when the banner is already a
@@ -78,7 +78,7 @@ local function converter_commands(src)
   for _, cmd in ipairs(candidates) do
     if vim.fn.executable(cmd[1]) == 1 then table.insert(runnable, cmd) end
   end
-  return #runnable > 0 and runnable or nil
+  return ((#runnable > 0) and {runnable} or {nil})[1]
 end
 
 --- Read the banner as PNG bytes, converting in memory when it is not already a
@@ -134,12 +134,12 @@ local function App(ctx)
 
     ('...\n'):rep(state.count),
 
-    state.bytes and h(Morph.Img, {
-      png = state.bytes,
-      width = width,
-      height = height,
-      alt = 'Could not display image',
-    }) or h.Comment({}, 'Could not display image: ' .. tostring(state.err)),
+    ((state.bytes) and {h(Morph.Img, {
+        png = state.bytes,
+        width = width,
+        height = height,
+        alt = 'Could not display image',
+      })} or {h.Comment({}, 'Could not display image: ' .. tostring(state.err))})[1],
     '\n\n',
 
     -- Decrement:
@@ -157,7 +157,7 @@ local function App(ctx)
     h.DiffAdd({
       nmap = {
         ['<CR>'] = function()
-          state.count = state.count + 1
+          do local __nvl_object = state; __nvl_object.count = __nvl_object.count + (1) end
           ctx:refresh()
           return ''
         end,

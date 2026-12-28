@@ -1,4 +1,4 @@
-local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __arg = arg local __main = __arg ~= nil and __arg[0] ~= nil and debug.getinfo(1, 'S').source == '@' .. __arg[0] local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __loading.script == key then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then __loading.script = key package.path = './lua/?.lua;./lua/?/init.lua;' .. package.path if vim then vim.opt.rtp:prepend '.' end end local value = body(__main and __arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@ff44892bc1dd8f3b2a83c2008e2471ce9fa7e2c5:img/placement.lua", function(__arg, ...) local arg = __arg --- Project an image's anchor into concrete screen placements.
+local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __arg = arg local __main = __arg ~= nil and __arg[0] ~= nil and debug.getinfo(1, 'S').source == '@' .. __arg[0] local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __loading.script == key then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then __loading.script = key package.path = './lua/?.lua;./lua/?/init.lua;' .. package.path if vim then vim.opt.rtp:prepend '.' end end local value = body(__main and __arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@de576d66db8b739ce4556f7c1ebd77f9433648f6:img/placement.lua", function(__arg, ...) local arg = __arg --- Project an image's anchor into concrete screen placements.
 ---
 --- A placement is a function from a box to the slots it occupies on screen,
 --- grouped by where they are: a window id, or `editor` for the grid. The image
@@ -126,7 +126,7 @@ local function floats_above(wins, zindex)
         --- @type string|string[]|nil
         local char = border[i]
         if type(char) == 'table' then char = char[1] end
-        return (char and char ~= '') and 1 or 0
+        return (((char and char ~= '')) and {1} or {0})[1]
       end
       table.insert(covers, {
         row = info.winrow,
@@ -285,7 +285,7 @@ end
 --- @return integer?
 local function rows_below_top(winid, topline, row, height)
   local top = topline - 1
-  if row >= top then return row == top and 0 or text_rows(winid, top, row - 1) end
+  if row >= top then return ((row == top) and {0} or {text_rows(winid, top, row - 1)})[1] end
   local near = math.max(row, top - height)
   local rows = text_rows(winid, near, top - 1)
   if rows >= height then return nil end
@@ -371,8 +371,8 @@ local function editor(box, screen)
   local grid = {
     row = 1,
     col = 1,
-    width = ui and ui.width or vim.o.columns,
-    height = ui and ui.height or vim.o.lines,
+    width = ((ui ~= nil or nil) and ui.width) or vim.o.columns,
+    height = ((ui ~= nil or nil) and ui.height) or vim.o.lines,
   }
   local rect = { row = box.row + 1, col = box.col + 1, width = box.width, height = box.height }
   -- An editor image belongs to no window, so every float stacks above it.

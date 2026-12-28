@@ -152,7 +152,7 @@ local function Containers(ctx)
         }, container.name),
         h.String({}, container.image),
         h.Normal({}, container.id),
-        h[container.status:find 'Up' and 'DiagnosticOk' or 'DiagnosticError']({}, container.status),
+        h[((container.status:find 'Up') and {'DiagnosticOk'} or {'DiagnosticError'})[1]]({}, container.status),
         h.Comment({}, container.ports),
       })
     end
@@ -162,8 +162,8 @@ local function Containers(ctx)
     h['@markup.heading'](
       {},
       ('## Containers%s%s'):format(
-        #state.filter > 0 and ' (filter: ' .. state.filter .. ')' or '',
-        ctx.props.loading and '...' or ''
+        ((#state.filter > 0) and {' (filter: ' .. state.filter .. ')'} or {''})[1],
+        ((ctx.props.loading) and {'...'} or {''})[1]
       )
     ),
 
@@ -178,7 +178,7 @@ local function Containers(ctx)
     }, state.filter),
     ']',
 
-    ctx.props.containers and '\n\n' or '',
+    ((ctx.props.containers) and {'\n\n'} or {''})[1],
 
     h(Shared.Table, { cells = containers_table }),
   }
@@ -207,10 +207,7 @@ local function App(ctx)
       local containers = {}
 
       --- @type string[]
-      local lines = vim
-        .iter(vim.split(out.stdout or '', '\n'))
-        :filter(function(l) return l ~= '' end)
-        :totable()
+      local lines = vim.iter(vim.split(out.stdout or '', '\n')):filter(function(l) return l ~= '' end):totable()
       for _, line in ipairs(lines) do
         local raw_container = vim.json.decode(line) --[[@as table<string, string?>]]
 

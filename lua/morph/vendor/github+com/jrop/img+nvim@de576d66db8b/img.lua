@@ -1,4 +1,4 @@
-local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __arg = arg local __main = __arg ~= nil and __arg[0] ~= nil and debug.getinfo(1, 'S').source == '@' .. __arg[0] local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __loading.script == key then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then __loading.script = key package.path = './lua/?.lua;./lua/?/init.lua;' .. package.path if vim then vim.opt.rtp:prepend '.' end end local value = body(__main and __arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@ff44892bc1dd8f3b2a83c2008e2471ce9fa7e2c5:img.lua", function(__arg, ...) local arg = __arg --- Translate a placement anchor into kitty graphics placements.
+local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] = __loading local __arg = arg local __main = __arg ~= nil and __arg[0] ~= nil and debug.getinfo(1, 'S').source == '@' .. __arg[0] local __load = (function(key, body, ...) local cached = package.loaded[key] if cached == __loading then if __loading.script == key then return body({}, ...) end error("loop or previous error loading module '" .. key .. "'", 2) end if cached ~= nil then return cached end package.loaded[key] = __loading if __main then __loading.script = key package.path = './lua/?.lua;./lua/?/init.lua;' .. package.path if vim then vim.opt.rtp:prepend '.' end end local value = body(__main and __arg or {}, ...) if value == nil then value = true end package.loaded[key] = value return value end) --[[@as fun<T>(key: string, body: fun(arg: string[], ...): T, ...): T]] return __load("nvelope/2:https://github.com/jrop/img.nvim@de576d66db8b739ce4556f7c1ebd77f9433648f6:img.lua", function(__arg, ...) local arg = __arg --- Translate a placement anchor into kitty graphics placements.
 ---
 --- The library supports three anchors: a buffer cell painted in every window
 --- showing that buffer, a fixed offset inside one window's text area, and an
@@ -13,11 +13,11 @@ local __loading = package.loaded['nvelope/2'] or {} package.loaded['nvelope/2'] 
 --- @class img
 local M = {}
 
-local Kitty = require 'morph.vendor.github+com.jrop.img+nvim@ff44892bc1dd.img.kitty'
-local Placements = require 'morph.vendor.github+com.jrop.img+nvim@ff44892bc1dd.img.placement'
-local Source = require 'morph.vendor.github+com.jrop.img+nvim@ff44892bc1dd.img.source'
-local Tty = require 'morph.vendor.github+com.jrop.img+nvim@ff44892bc1dd.img.tty'
-local types = require 'morph.vendor.github+com.jrop.img+nvim@ff44892bc1dd.img.types'
+local Kitty = require 'morph.vendor.github+com.jrop.img+nvim@de576d66db8b.img.kitty'
+local Placements = require 'morph.vendor.github+com.jrop.img+nvim@de576d66db8b.img.placement'
+local Source = require 'morph.vendor.github+com.jrop.img+nvim@de576d66db8b.img.source'
+local Tty = require 'morph.vendor.github+com.jrop.img+nvim@de576d66db8b.img.tty'
+local types = require 'morph.vendor.github+com.jrop.img+nvim@de576d66db8b.img.types'
 
 M.png = Source.png
 M.rgba = Source.rgba
@@ -67,7 +67,7 @@ local clears = 0
 -- pass that goes with it, come after this count goes up.
 vim.api.nvim_create_autocmd('VimResized', {
   group = GROUP,
-  callback = function() clears = clears + 1 end,
+  callback = function() clears = clears + (1) end,
 })
 
 --- Virtual images replaced by new pixels, which the caller's text named until
@@ -366,11 +366,8 @@ function Image:_project(screen)
     end
   end
   local upload = self.upload
-  local current = upload
-    and upload.clears == clears
-    and Source.same(upload.source, source)
-    and upload
-    or nil
+  local current =
+    ((upload and upload.clears == clears and Source.same(upload.source, source)) and {upload} or {nil})[1]
   if next(slots) == nil then
     -- Keep pixels that are still current, so scrolling back needs only a put.
     if current then
@@ -386,7 +383,7 @@ function Image:_project(screen)
   -- frame with nothing there, which reads as a flicker on every animated frame.
   local replaced --- @type integer?
   if not current then
-    replaced = upload and upload.id
+    replaced = ((upload ~= nil or nil) and upload.id)
     current = { id = Kitty.new_id(), source = source, clears = clears }
     self.upload = current
     Kitty.transmit(current.id, source)
@@ -404,7 +401,7 @@ function Image:_project(screen)
   -- visible placements with them.
   for key, slot in pairs(slots) do
     if not self.placements[key] then
-      self.next_placement = self.next_placement + 1
+      do local __nvl_object = self; __nvl_object.next_placement = __nvl_object.next_placement + (1) end
       self.placements[key] = self.next_placement
     end
     Kitty.put(current.id, self.placements[key], slot, self.zindex)
@@ -464,7 +461,7 @@ function Image:_pin(row, col)
   if row == nil or col == nil then error('img: place a buffer image with both row and col', 4) end
   local bufnr = self.bufnr --[[@as integer]]
   local line = vim.api.nvim_buf_get_lines(bufnr, row, row + 1, true)[1] or ''
-  local own = self.mark and self.mark.ns == PIN and self.mark.id or nil
+  local own = ((self.mark and self.mark.ns == PIN) and {self.mark.id} or {nil})[1]
   local id = vim.api.nvim_buf_set_extmark(bufnr, PIN, row, math.min(col, #line), { id = own })
   self.mark = { bufnr = bufnr, ns = PIN, id = id }
 end

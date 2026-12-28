@@ -35,30 +35,30 @@ local function Users(ctx)
   })
 
   -- Data rows
-  for _, item in ipairs(ctx.props.users) do
+  for _, item in ipairs(ctx.props.users) do repeat
     local passes_filter = state.filter == ''
       or item.first_name:find(state.filter, 1, true) ~= nil
       or item.last_name:find(state.filter, 1, true) ~= nil
       or item.email:find(state.filter, 1, true) ~= nil
       or item.username:find(state.filter, 1, true) ~= nil
-    if passes_filter then
-      local props = {
-        nmap = {
-          ['<Leader>x'] = function()
-            state.filter = 'william'
-            ctx:update(state)
-            return ''
-          end,
-        },
-      }
-      table.insert(table_cells, {
-        h.Text(props, item.first_name),
-        h.Text(props, item.last_name),
-        h.String(props, item.email),
-        h.String(props, item.username),
-      })
-    end
-  end
+    if not passes_filter then do break end end
+
+    local props = {
+      nmap = {
+        ['<Leader>x'] = function()
+          state.filter = 'william'
+          ctx:update(state)
+          return ''
+        end,
+      },
+    }
+    table.insert(table_cells, {
+      h.Text(props, item.first_name),
+      h.Text(props, item.last_name),
+      h.String(props, item.email),
+      h.String(props, item.username),
+    })
+  until true end
 
   return {
     'Filter: [',
@@ -221,7 +221,7 @@ local function generate_users(n)
     end
 
     -- 40% chance to append random number for realism
-    if math.random() <= 0.4 then username = username .. tostring(math.random(1, 999)) end
+    if math.random() <= 0.4 then username = username .. (tostring(math.random(1, 999))) end
 
     table.insert(users, {
       first_name = first,
