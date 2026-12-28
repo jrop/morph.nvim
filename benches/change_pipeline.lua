@@ -19,18 +19,18 @@
 --- <root>/benches, so the runtime root is one level up. The first chunk's
 --- getinfo is never nil under -l, but the checker cannot prove it.
 ---@diagnostic disable-next-line: need-check-nil
-local script_path = debug.getinfo(1, 'S').source:sub(2)
-local root = vim.fn.fnamemodify(script_path, ':p:h:h')
+const script_path = debug.getinfo(1, 'S').source:sub(2)
+const root = vim.fn.fnamemodify(script_path, ':p:h:h')
 package.path = ('%s/lua/?.lua;%s'):format(root, package.path)
 
-local Morph = require 'morph'
+const Morph = require 'morph'
 
 --- Build n synthetic document lines, wide enough that string compares in
 --- the trim are realistic rather than pointer-interned no-ops.
 --- @param n integer
 --- @return string[]
 local function build_lines(n)
-  local lines = {}
+  const lines = {}
   for i = 1, n do
     lines[i] = ('row %d %s'):format(i, ('x'):rep(40))
   end
@@ -40,7 +40,7 @@ end
 --- @param lines string[]
 --- @return string[]
 local function copy_lines(lines)
-  local out = {}
+  const out = {}
   for i, line in ipairs(lines) do
     out[i] = line
   end
@@ -54,45 +54,45 @@ end
 --- @param fn fun()
 local function bench(name, iterations, fn)
   fn()
-  local t0 = vim.uv.hrtime()
+  const t0 = vim.uv.hrtime()
   for _ = 1, iterations do
     fn()
   end
-  local ms = (vim.uv.hrtime() - t0) / 1e6 / iterations
+  const ms = (vim.uv.hrtime() - t0) / 1e6 / iterations
   print(('  %-52s %9.3f ms/op'):format(name, ms))
 end
 
 --- @type table<string, fun()>
-local groups = {}
+const groups = {}
 
 -- The guard's sensor: the rows that differ between the render snapshot and
 -- the live lines. It must stay O(n) in the document.
 groups.changed_rows = function()
   for _, n in ipairs { 1000, 50000 } do
-    local base = build_lines(n)
-    bench(('identical (%d lines)'):format(n), 50, function() Morph.changed_rows(base, base) end)
+    const base = build_lines(n)
+    bench(('identical (%d lines)'):format(n), 50, || -> do Morph.changed_rows(base, base) end)
 
     -- Edit depth must not matter: the trim walks both ends, the DP sees one
     -- line either way.
     for _, pos in ipairs { 1, math.floor(n / 2), n } do
-      local edited = copy_lines(base)
+      const edited = copy_lines(base)
       edited[pos] = assert(edited[pos]) .. '!'
       bench(
         ('1-line edit at row %d (%d lines)'):format(pos, n),
         50,
-        function() Morph.changed_rows(base, edited) end
+        || -> do Morph.changed_rows(base, edited) end
       )
     end
 
     -- A large rewrite: finding its rows is the same trim as a one-line edit.
-    local rewrite = copy_lines(base)
+    const rewrite = copy_lines(base)
     for i = 1001, 1300 do
       rewrite[i] = ('rewritten %d'):format(i)
     end
     bench(
       ('300-line rewrite (%d lines)'):format(n),
       20,
-      function() Morph.changed_rows(base, rewrite) end
+      || -> do Morph.changed_rows(base, rewrite) end
     )
   end
 end
@@ -101,17 +101,17 @@ end
 -- The get_lines cost is the price of observing settled state -- the design
 -- accepted it deliberately (render pays the same read).
 groups.drain = function()
-  local n = 50000
-  local base = build_lines(n)
-  local buf = vim.api.nvim_create_buf(false, true)
+  const n = 50000
+  const base = build_lines(n)
+  const buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = 'wipe'
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, base)
-  local edited = copy_lines(base)
+  const edited = copy_lines(base)
   edited[math.floor(n / 2)] = assert(edited[math.floor(n / 2)]) .. '!'
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, edited)
 
   bench(('get_lines + diff (%d lines)'):format(n), 20, function()
-    local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    const lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
     Morph.changed_rows(base, lines)
   end)
   vim.api.nvim_buf_delete(buf, { force = true })
@@ -121,28 +121,28 @@ end
 -- edit into a large document must stay proportional to the edit, not the
 -- document (the trim + bounded DP guarantee that).
 groups.patch_lines = function()
-  local n = 50000
-  local base = build_lines(n)
-  local buf = vim.api.nvim_create_buf(false, true)
+  const n = 50000
+  const base = build_lines(n)
+  const buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = 'wipe'
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, base)
 
-  local changed = copy_lines(base)
+  const changed = copy_lines(base)
   changed[math.floor(n / 2)] = assert(changed[math.floor(n / 2)]) .. '!'
   bench(
     ('patch 1-line change (%d lines)'):format(n),
     20,
-    function() Morph.patch_lines(buf, base, changed) end
+    || -> do Morph.patch_lines(buf, base, changed) end
   )
 
-  local grown = copy_lines(changed)
+  const grown = copy_lines(changed)
   for i = 1, 10 do
     table.insert(grown, math.floor(n / 2) + i, ('inserted %d'):format(i))
   end
   bench(
     ('patch 10-line insert (%d lines)'):format(n),
     20,
-    function() Morph.patch_lines(buf, changed, grown) end
+    || -> do Morph.patch_lines(buf, changed, grown) end
   )
   vim.api.nvim_buf_delete(buf, { force = true })
 end
@@ -152,11 +152,11 @@ end
 -- first was ~170ms per burst once per-mark processing was added; the second
 -- is what the guard actually pays.
 groups.sweep = function()
-  local n = 50000
-  local buf = vim.api.nvim_create_buf(false, true)
+  const n = 50000
+  const buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = 'wipe'
-  local ns = vim.api.nvim_create_namespace 'morph_bench_sweep'
-  local lines = build_lines(n)
+  const ns = vim.api.nvim_create_namespace 'morph_bench_sweep'
+  const lines = build_lines(n)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   -- One extmark per line, like big_data's readonly-literal wrapping.
   for i = 0, n - 1 do
@@ -166,12 +166,12 @@ groups.sweep = function()
   bench(
     ('full-document extmark query (%d marks)'):format(n),
     10,
-    function() vim.api.nvim_buf_get_extmarks(buf, ns, { 0, 0 }, { -1, -1 }, {}) end
+    || -> do vim.api.nvim_buf_get_extmarks(buf, ns, { 0, 0 }, { -1, -1 }, {}) end
   )
   bench(
     'changed-rows extmark query (3 rows)',
     200,
-    function() vim.api.nvim_buf_get_extmarks(buf, ns, { 24999, 0 }, { 25001, 50 }, {}) end
+    || -> do vim.api.nvim_buf_get_extmarks(buf, ns, { 24999, 0 }, { 25001, 50 }, {}) end
   )
   vim.api.nvim_buf_delete(buf, { force = true })
 end
@@ -180,7 +180,7 @@ end
 -- arrive through `arg` (the standalone-interpreter convention), not `...`.
 -- An omitted or empty filter runs every group.
 --- @type string[]
-local filters = _G.arg or {}
+const filters = _G.arg or {}
 print(('morph benches -- nvim %s'):format(tostring(vim.version())))
 for name, fn in pairs(groups) do
   local wanted = #filters == 0

@@ -2,7 +2,7 @@
   "dependencies": {
     "img": {
       "entry": "img",
-      "ref": "v0.2.14",
+      "ref": "v0.2.15",
       "repo": "jrop/img.nvim"
     }
   },
@@ -10,6 +10,17 @@
     "neovim"
   ],
   "name": "morph",
+  "publish": {
+    "exclude": [
+      "AGENTS.md",
+      "ARCHITECTURE.md",
+      "IDEAS.md",
+      "benches/**",
+      "mise.toml",
+      "opencode.json",
+      "scripts/**"
+    ]
+  },
   "scripts": {
     "bench": "nvim --headless -l benches/change_pipeline.lua",
     "ci": "nvl run fmt:check && nvl run lint && nvl run test:all",
@@ -17,7 +28,7 @@
     "fmt:check": "nvl fmt --check",
     "lint": "nvl check --fail-on-warnings",
     "test": "nvl build && nvl test",
-    "test:all": "nvl run --neovim 0.10.4,0.11.7,0.12.5,0.13.0,nightly test",
+    "test:all": "nvl run --neovim 0.10.4,0.11.7,0.12.5,0.13.0,nightly test -- --lower",
     "test:coverage": "nvl run test -- --coverage"
   }
 }

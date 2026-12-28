@@ -15,8 +15,8 @@ To run this example:
 5. Interact with the counters in the second buffer
 --]]
 
-local Morph = require 'morph'
-local h = Morph.h
+const Morph = require 'morph'
+const h = Morph.h
 
 --------------------------------------------------------------------------------
 -- Utility Components:
@@ -37,7 +37,7 @@ local function SetChildren(ctx)
       function(children) ctx:update { children = children } end
     )
   end
-  local state = assert(ctx.state)
+  const state = assert(ctx.state)
   return state.children -- Render whatever children we currently have
 end
 
@@ -51,7 +51,7 @@ end
 local function BufferPortal(ctx)
   if ctx.phase == 'mount' then
     -- Create a new Morph renderer for the target buffer
-    local document = Morph.new(ctx.props.bufnr)
+    const document = Morph.new(ctx.props.bufnr)
 
     ctx.state = {
       document = document,
@@ -64,15 +64,15 @@ local function BufferPortal(ctx)
     document:mount(h(SetChildren, {
       --- @param update_children fun(children: morph.Tree)
       capture_update = function(update_children)
-        local state = assert(ctx.state)
+        const state = assert(ctx.state)
         state.portal_update = update_children
         ctx:update(state)
       end,
     }, ctx.children))
   end
 
-  local state = assert(ctx.state)
-  local portal_update = state.portal_update
+  const state = assert(ctx.state)
+  const portal_update = state.portal_update
   -- When this component updates, update the portal content
   if ctx.phase == 'update' then assert(portal_update)(ctx.children) end
   -- When unmounting, clear the portal content
@@ -103,8 +103,8 @@ end
 --- @param ctx morph.Ctx<{}, { count: integer }>
 local function Counter(ctx)
   if ctx.phase == 'mount' then ctx.state = { count = 1 } end
-  local state = assert(ctx.state)
-  local count = state.count or 0
+  const state = assert(ctx.state)
+  const count = state.count or 0
 
   return {
     'Value: ',
@@ -113,13 +113,13 @@ local function Counter(ctx)
     h(Button, { -- Decrement button
       text = ' - ',
       hl = 'DiffDelete', -- Red highlight
-      on_click = function() ctx:update { count = count - 1 } end,
+      on_click = || -> do ctx:update { count = count - 1 } end,
     }),
     ' / ',
     h(Button, { -- Increment button
       text = ' + ',
       hl = 'DiffAdd', -- Green highlight
-      on_click = function() ctx:update { count = count + 1 } end,
+      on_click = || -> do ctx:update { count = count + 1 } end,
     }),
   }
 end
@@ -129,7 +129,7 @@ end
 --- @param ctx morph.Ctx<{ buf2: integer }, { toggle: boolean }>
 local function App(ctx)
   if ctx.phase == 'mount' then ctx.state = { toggle = false } end
-  local state = assert(ctx.state)
+  const state = assert(ctx.state)
 
   return {
     -- Instructions rendered in the first buffer
@@ -151,7 +151,7 @@ local function App(ctx)
           return ''
         end,
       },
-    }, { '- [', state.toggle and 'X' or ' ', '] Toggle' }),
+    }, { '- [', state.toggle ? 'X' : ' ', '] Toggle' }),
 
     -- Portal: These children will be rendered in buf2, not here!
     h(BufferPortal, { bufnr = ctx.props.buf2 }, {
@@ -166,7 +166,7 @@ local function App(ctx)
       'Counter 2:\n',
       h(Counter), -- Independent counter, also in buf2
       -- Conditional content based on toggle state from buf1
-      state.toggle and '\n\nTOGGLE: EXTRA!' or '',
+      state.toggle ? '\n\nTOGGLE: EXTRA!' : '',
     }),
   }
 end
@@ -175,14 +175,14 @@ end
 local function setup()
   -- Create first buffer (vertical split)
   vim.cmd.vnew()
-  local buf1 = vim.api.nvim_get_current_buf()
+  const buf1 = vim.api.nvim_get_current_buf()
   vim.bo.bufhidden = 'delete' -- Delete when hidden
   vim.bo.buflisted = false -- Don't show in buffer list
   vim.bo.buftype = 'nowrite' -- Make read-only-ish
 
   -- Create second buffer (horizontal split)
   vim.cmd.new()
-  local buf2 = vim.api.nvim_get_current_buf()
+  const buf2 = vim.api.nvim_get_current_buf()
   vim.bo.bufhidden = 'delete' -- Delete when hidden
   vim.bo.buflisted = false -- Don't show in buffer list
   vim.bo.buftype = 'nowrite' -- Make read-only-ish

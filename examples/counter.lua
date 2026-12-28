@@ -14,8 +14,8 @@ To run this example:
 4. Press <CR> on the + and - buttons to increment/decrement
 --]]
 
-local Morph = require 'morph'
-local h = Morph.h
+const Morph = require 'morph'
+const h = Morph.h
 
 -- Reusable Button component
 -- Takes text, highlight group, and click handler as props
@@ -38,8 +38,8 @@ end
 local function Counter(ctx)
   -- Initialize state only on first render (mount phase)
   if ctx.phase == 'mount' then ctx.state = { count = 1 } end
-  local state = assert(ctx.state)
-  local count = state.count or 0
+  const state = assert(ctx.state)
+  const count = state.count or 0
 
   return {
     'Value: ',

@@ -1,5 +1,5 @@
-local Morph = require 'morph'
-local h = Morph.h
+const Morph = require 'morph'
+const h = Morph.h
 
 -- morph.examples.Path {{{
 --------------------------------------------------------------------------------
@@ -9,7 +9,7 @@ local h = Morph.h
 --------------------------------------------------------------------------------
 --- @class morph.examples.Path
 --- @field _path string
-local Path = {}
+const Path = {}
 Path.__index = Path
 
 --- @param path string
@@ -18,12 +18,12 @@ function Path.new(path)
 end
 
 function Path:kind()
-  local stat = vim.uv.fs_stat(self._path)
-  return stat and (stat.type == 'directory' and 'dir' or 'file')
+  const stat = vim.uv.fs_stat(self._path)
+  return stat and (stat.type == 'directory' ? 'dir' : 'file')
 end
 
 function Path:parent()
-  local path = vim.fs.dirname(self._path)
+  const path = vim.fs.dirname(self._path)
   if path == self._path then return end
   return Path.new(path)
 end
@@ -31,12 +31,12 @@ end
 function Path:ls()
   if self:kind() == 'file' then return end
   --- @type morph.examples.Path[]
-  local children = {}
+  const children = {}
   for nm, _ty in vim.fs.dir(self._path, { depth = 1 }) do
     table.insert(children, Path.new(vim.fs.joinpath(self._path, nm)))
   end
   table.sort(children, function(p1, p2)
-    local p1kind, p2kind = p1:kind(), p2:kind()
+    const p1kind, p2kind = p1:kind(), p2:kind()
     if p1kind ~= p2kind then return p1kind == 'dir' end
     return p1._path < p2._path
   end)
@@ -61,13 +61,13 @@ end
 --- @field _expanded table<string, boolean>
 --- @field _render_lines table<string, integer>
 --- @field _current_render_line integer
-local Tree = {}
+const Tree = {}
 Tree.__index = Tree
 
 --- @param root morph.examples.Path
 function Tree.new(root)
   --- @type morph.examples.Tree
-  local self = setmetatable({
+  const self = setmetatable({
     _root = root,
     _children = {},
     _expanded = {},
@@ -87,7 +87,7 @@ end
 --- @param path morph.examples.Path
 function Tree:is_expanded(path)
   local x = self._expanded[path._path]
-  if x == nil then x = false end
+  x = x ?? false
   return x
 end
 
@@ -105,21 +105,21 @@ end
 --- @param ctx morph.Ctx<{ path: morph.examples.Path, tree: morph.examples.Tree, level: integer, refresh: function }, {}>
 --- @return morph.Tree
 local function FsNode(ctx)
-  local tree = ctx.props.tree
-  local path = ctx.props.path
-  local kind = path:kind()
-  local is_expanded = tree:is_expanded(path)
+  const tree = ctx.props.tree
+  const path = ctx.props.path
+  const kind = path:kind()
+  const is_expanded = tree:is_expanded(path)
 
   local hl, icon
   if kind == 'dir' then
     hl = 'Directory'
-    icon = is_expanded and '' or ''
+    icon = is_expanded ? '' : ''
   else
     hl = 'NonText'
     icon = 'f'
   end
 
-  local children = {}
+  const children = {}
   if kind == 'dir' and is_expanded then
     for _, child in ipairs(tree:children(path) or {}) do
       table.insert(children, '\n')
@@ -203,36 +203,36 @@ end
 local function App(ctx)
   if ctx.phase == 'mount' then
     -- Initialize:
-    local root_path = Path.new(ctx.props.root or assert(vim.uv.cwd()))
-    local tree = Tree.new(root_path)
+    const root_path = Path.new(ctx.props.root or assert(vim.uv.cwd()))
+    const tree = Tree.new(root_path)
     ctx.state = { tree = tree, focused = root_path }
   end
 
-  local state = assert(ctx.state)
+  const state = assert(ctx.state)
 
   --- @param focused? morph.examples.Path
-  local refresh = function(focused)
+  const refresh = function(focused)
     if focused then state.focused = focused end
     ctx:update(state)
   end
 
   if ctx.phase ~= 'unmount' then
     if state.focused then
-      local to_focus = state.focused._path
+      const to_focus = state.focused._path
       -- Nil out the focused state, but don't re-render:
       state.focused = nil
 
       ctx:do_after_render(function()
-        local doc = assert(ctx.document)
-        local elem = doc:get_element_by_id(('%s-label'):format(to_focus))
+        const doc = assert(ctx.document)
+        const elem = doc:get_element_by_id(('%s-label'):format(to_focus))
         if not elem then return end
-        local pos = elem.extmark.start
+        const pos = elem.extmark.start
         vim.api.nvim_win_set_cursor(0, { pos[1] + 1, pos[2] })
       end)
     end
   end
 
-  local tree = state.tree
+  const tree = state.tree
   return h(FsNode, {
     path = tree._root,
     tree = tree,

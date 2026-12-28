@@ -149,7 +149,7 @@
 --- @param inherited boolean?
 --- @return boolean?
 local function resolve_readonly(tag, inherited)
-  local own = tag.attributes.readonly
+  const own = tag.attributes.readonly
   if own ~= nil then return own end
   return inherited
 end
@@ -165,8 +165,8 @@ local function tree_kind(tree)
   if type(tree) == 'function' then
     -- getinfo returns nil when the function has no debug info; degrade to a
     -- placeholder name rather than crashing inside the error builder.
-    local info = debug.getinfo(tree, 'n')
-    local name = (info and info.name) or '<anonymous>'
+    const info = debug.getinfo(tree, 'n')
+    const name = info?.name or '<anonymous>'
     error(
       'morph.nvim: raw component function "'
         .. name
@@ -178,7 +178,7 @@ local function tree_kind(tree)
   end
   if type(tree) == 'table' then
     if tree.kind ~= 'tag' then return 'array' end
-    return vim.is_callable(tree.name) and 'component' or 'tag'
+    return vim.is_callable(tree.name) ? 'component' : 'tag'
   end
   error('unknown tree node type: ' .. type(tree))
 end
@@ -199,7 +199,7 @@ end
 --- @overload fun<TProps, TState>(name: morph.Component<TProps, TState>, attributes?: TProps & morph.ComponentAttributes, children?: morph.Tree): morph.Tag
 
 --- @type morph.H
-local h = setmetatable({}, {
+const h = setmetatable({}, {
   -- h('text', attrs, children) - create a tag directly
   --- @generic TProps, TState
   --- @param name string|morph.Component<TProps, TState>
@@ -212,7 +212,7 @@ local h = setmetatable({}, {
     -- `h(Morph.Img, ...)` when the loaded morph predates Img), which is
     -- fixable only where the call was written.
     if type(name) ~= 'string' and not vim.is_callable(name) then
-      local got = name == nil and 'nil (is the component nil?)' or type(name)
+      const got = name == nil ? 'nil (is the component nil?)' : type(name)
       error('morph.nvim: h(): name must be a string or a component function, got ' .. got, 2)
     end
     if attributes ~= nil and type(attributes) ~= 'table' then
@@ -240,7 +240,7 @@ local h = setmetatable({}, {
         )
       end
       attributes = attributes or {}
-      local merged_attrs = { hl = highlight_group } --- @type morph.TagAttributes
+      const merged_attrs = { hl = highlight_group } --- @type morph.TagAttributes
       for k, v in pairs(attributes) do
         merged_attrs[k] = v
       end
@@ -279,7 +279,7 @@ local function is_textlock()
   -- but that's fine - if we're in textlock, this pcall will fail and we'll
   -- know we're in textlock. The buffer persists for future checks.
   if not textlock_probe_buf or not vim.api.nvim_buf_is_valid(textlock_probe_buf) then
-    local ok, buf = pcall(vim.api.nvim_create_buf, false, true)
+    const ok, buf = pcall(vim.api.nvim_create_buf, false, true)
     if not ok then
       -- Buffer creation failed - we're definitely in textlock
       return true
@@ -289,7 +289,7 @@ local function is_textlock()
 
   -- Try to set lines - this will fail with E565 if textlock is active.
   -- Setting the same content is a no-op in terms of buffer state.
-  local ok, err = pcall(vim.api.nvim_buf_set_lines, textlock_probe_buf, 0, -1, false, { '' })
+  const ok, err = pcall(vim.api.nvim_buf_set_lines, textlock_probe_buf, 0, -1, false, { '' })
 
   if not ok and type(err) == 'string' and err:find 'E565' then return true end
 
@@ -341,7 +341,7 @@ local function when_buffer_ready(bufnr, on_ready)
   if vim.v.vim_did_enter == 0 then
     vim.api.nvim_create_autocmd('VimEnter', {
       once = true,
-      callback = function() when_buffer_ready(bufnr, on_ready) end,
+      callback = || -> do when_buffer_ready(bufnr, on_ready) end,
     })
     return
   end
@@ -373,7 +373,7 @@ end
 --- @class morph.Pos00
 --- @field [1] integer 0-based row
 --- @field [2] integer 0-based column
-local Pos00 = {}
+const Pos00 = {}
 Pos00.__index = Pos00
 
 --- @param row integer 0-based row
@@ -416,7 +416,7 @@ function Pos00:__tostring() return ('%d:%d'):format(self[1], self[2]) end
 --- @field start morph.Pos00
 --- @field stop morph.Pos00
 --- @field private bufnr integer
-local Extmark = {}
+const Extmark = {}
 Extmark.__index = Extmark
 
 --- Create a new extmark in the buffer.
@@ -429,7 +429,7 @@ Extmark.__index = Extmark
 --- @param opts? vim.api.keyset.set_extmark
 --- @return morph.Extmark
 function Extmark.new(bufnr, ns, start, stop, opts)
-  local extmark_opts = {
+  const extmark_opts = {
     end_row = stop[1],
     end_col = stop[2],
     right_gravity = false,
@@ -443,7 +443,7 @@ function Extmark.new(bufnr, ns, start, stop, opts)
     end
   end
 
-  local id = vim.api.nvim_buf_set_extmark(bufnr, ns, start[1], start[2], extmark_opts)
+  const id = vim.api.nvim_buf_set_extmark(bufnr, ns, start[1], start[2], extmark_opts)
   return setmetatable({ id = id, start = start, stop = stop, bufnr = bufnr }, Extmark)
 end
 --- Retrieve an existing extmark by its ID.
@@ -452,10 +452,10 @@ end
 --- @param id integer
 --- @return morph.Extmark?
 function Extmark.by_id(bufnr, ns, id)
-  local raw = vim.api.nvim_buf_get_extmark_by_id(bufnr, ns, id, { details = true })
+  const raw = vim.api.nvim_buf_get_extmark_by_id(bufnr, ns, id, { details = true })
   if not raw then return nil end
 
-  local start_row0, start_col0, details = unpack(raw)
+  const start_row0, start_col0, details = unpack(raw)
   return Extmark._from_raw(bufnr, id, start_row0, start_col0, assert(details))
 end
 
@@ -469,18 +469,18 @@ end
 ---   known end". A full extmark-details keyset satisfies this narrower shape.
 --- Construct an Extmark from raw API data, normalizing bounds that extend past buffer end.
 function Extmark._from_raw(bufnr, id, start_row0, start_col0, details)
-  local start = Pos00.new(start_row0, start_col0)
+  const start = Pos00.new(start_row0, start_col0)
   local stop = Pos00.new(start_row0, start_col0)
 
   if details and details.end_row ~= nil and details.end_col ~= nil then
     stop = Pos00.new(details.end_row, details.end_col)
   end
 
-  local extmark = setmetatable({ id = id, start = start, stop = stop, bufnr = bufnr }, Extmark)
+  const extmark = setmetatable({ id = id, start = start, stop = stop, bufnr = bufnr }, Extmark)
 
   -- Clamp extmark bounds to actual buffer size (extmarks can overshoot after deletions)
-  local last_line_idx = math.max(0, vim.api.nvim_buf_line_count(bufnr) - 1)
-  local last_line = vim.api.nvim_buf_get_lines(bufnr, last_line_idx, last_line_idx + 1, true)[1]
+  const last_line_idx = math.max(0, vim.api.nvim_buf_line_count(bufnr) - 1)
+  const last_line = vim.api.nvim_buf_get_lines(bufnr, last_line_idx, last_line_idx + 1, true)[1]
     or ''
   if extmark.start[1] > last_line_idx then extmark.start = Pos00.new(last_line_idx, #last_line) end
   if extmark.stop[1] > last_line_idx then extmark.stop = Pos00.new(last_line_idx, #last_line) end
@@ -496,7 +496,7 @@ end
 --- @param stop morph.Pos00
 --- @return morph.Extmark[]
 function Extmark._get_in_range(bufnr, ns, start, stop)
-  local raw_extmarks = vim.api.nvim_buf_get_extmarks(
+  const raw_extmarks = vim.api.nvim_buf_get_extmarks(
     bufnr,
     ns,
     { start[1], start[2] },
@@ -506,7 +506,7 @@ function Extmark._get_in_range(bufnr, ns, start, stop)
 
   return vim
     .iter(raw_extmarks)
-    :map(function(ext) return Extmark._from_raw(bufnr, ext[1], ext[2], ext[3], assert(ext[4])) end)
+    :map(ext -> Extmark._from_raw(bufnr, ext[1], ext[2], ext[3], assert(ext[4])))
     :totable()
 end
 
@@ -518,7 +518,7 @@ end
 --- from nvim_buf_get_text itself.
 --- @return string
 function Extmark:_text()
-  local start, stop = self.start, self.stop
+  const start, stop = self.start, self.stop
   if not (start < stop) then return '' end
   return table.concat(
     vim.api.nvim_buf_get_text(self.bufnr, start[1], start[2], stop[1], stop[2], {}),
@@ -545,7 +545,7 @@ end
 --- @field private on_change? fun()
 --- @field private prev_rendered_children? morph.Tree
 --- @field private _register_after_render_callback? fun(cb: function)
-local Ctx = {}
+const Ctx = {}
 Ctx.__index = Ctx
 
 --- @param bufnr? integer
@@ -581,7 +581,7 @@ function Ctx:update(new_state)
 
   -- Scheduling is safe in debounce mode too: on_change only arms a timer, so
   -- this moves when the timer is armed, never when the buffer is written.
-  local locked = (self.document and self.document.textlock) or is_textlock()
+  const locked = self.document?.textlock or is_textlock()
   if locked then
     vim.schedule(self.on_change)
   else
@@ -606,16 +606,16 @@ end
 --- then falls back to a default error UI.
 --- @return morph.Tree
 function Ctx:build_error_fallback()
-  local boundary = self --[[@as unknown]]
+  const boundary = self --[[@as unknown]]
   --- @cast boundary morph.Ctx<morph.ErrorBoundaryProps, morph.ErrorBoundaryState>
-  local fallback = boundary.props.fallback
-  local render_error = assert(boundary.state).error --[[@as morph.RenderError]]
+  const fallback = boundary.props.fallback
+  const render_error = assert(boundary.state).error --[[@as morph.RenderError]]
   if type(fallback) == 'function' then return fallback(render_error) end
   if fallback ~= nil then return fallback end
 
-  local name_part = render_error.component_name ~= ''
-    and (' in ' .. render_error.component_name .. '@' .. render_error.phase)
-    or ''
+  const name_part = render_error.component_name ~= ''
+    ? (' in ' .. render_error.component_name .. '@' .. render_error.phase)
+    : ''
   return {
     h('text', { hl = 'ErrorMsg' }, 'Error' .. name_part),
     '\n',
@@ -634,7 +634,7 @@ end
 --- @field component_name string component that threw
 --- @field phase string lifecycle phase
 --- @field render_trace string[] ancestor component names
-local RenderError = {}
+const RenderError = {}
 RenderError.__index = RenderError
 
 --- @param message string
@@ -653,7 +653,7 @@ end
 
 --- @return string
 function RenderError:__tostring()
-  local lines = {
+  const lines = {
     'Error in ' .. self.component_name .. '@' .. self.phase .. ': ' .. self.message,
   }
   if #self.render_trace > 0 then
@@ -688,7 +688,7 @@ end
 --- @return vim.fn.undotree.ret
 local function undotree(bufnr)
   local tree --- @type vim.fn.undotree.ret
-  vim.api.nvim_buf_call(bufnr, function() tree = vim.fn.undotree() end)
+  vim.api.nvim_buf_call(bufnr, || -> do tree = vim.fn.undotree() end)
   return tree
 end
 
@@ -709,7 +709,7 @@ end
 --- @field private probe? morph.Probe -- hidden region-text buffer owning region undo/redo
 --- @field private _probe_cmdline_autocmd? integer -- CmdlineLeave handler id for ex-command interception
 --- @field private _last_changed_rows? integer[] Rows read by the last judged burst
-local Morph = {}
+const Morph = {}
 Morph.__index = Morph
 
 --------------------------------------------------------------------------------
@@ -733,7 +733,7 @@ Morph.__index = Morph
 --- @field render_again boolean A rerender was asked for while one ran
 --- @field unmount_autocmd_id integer? BufDelete/BufUnload/BufWipeout autocmd that tears the mount down
 --- @field private stamp_seq integer Counter for minted region stamps (hex sequence ids)
-local Reconciler = {}
+const Reconciler = {}
 Reconciler.__index = Reconciler
 
 --- Create a reconciler for one mount. Installs the buffer-deletion autocmd but
@@ -743,7 +743,7 @@ Reconciler.__index = Reconciler
 --- @param opts { debounce_ms: integer }
 --- @return morph.Reconciler
 function Reconciler.new(document, tree, opts)
-  local self = setmetatable({
+  const self = setmetatable({
     document = document,
     tree = tree,
     old_tree = nil,
@@ -763,7 +763,7 @@ function Reconciler.new(document, tree, opts)
   -- autocmd before it even has a chance to run:
   self.unmount_autocmd_id = vim.api.nvim_create_autocmd(
     { 'BufDelete', 'BufUnload', 'BufWipeout' },
-    { buffer = document.bufnr, callback = function() self:teardown() end }
+    { buffer = document.bufnr, callback = || -> do self:teardown() end }
   )
 
   return self
@@ -774,7 +774,7 @@ end
 --- hashing content or position breaks on the reorders identity exists for.
 --- @return string
 function Reconciler:_mint_stamp()
-  self.stamp_seq = self.stamp_seq + 1
+  self.stamp_seq += 1
   return ('%016x'):format(self.stamp_seq)
 end
 
@@ -790,7 +790,7 @@ end
 --- RenderError. The failing component itself is popped by the caller first.
 --- @return string[]
 function Reconciler:_trace_names()
-  local names = {} --- @type string[]
+  const names = {} --- @type string[]
   for _, c in ipairs(self.trace) do
     table.insert(names, c.name)
   end
@@ -801,7 +801,7 @@ end
 --- swapped out before running, so a callback that triggers a nested rerender
 --- (via ctx:update during the update phase) sees a fresh one.
 function Reconciler:_run_after_render_callbacks()
-  local callbacks = self.after_render_callbacks
+  const callbacks = self.after_render_callbacks
   self.after_render_callbacks = {}
   for _, callback in ipairs(callbacks) do
     callback()
@@ -811,31 +811,31 @@ end
 --- Unmount a tree, calling unmount lifecycle on all components (depth-first).
 --- @param old_tree morph.Tree
 function Reconciler:_unmount_tree(old_tree)
-  local node_type = tree_kind(old_tree)
+  const node_type = tree_kind(old_tree)
 
   if node_type == 'array' then
-    local arr = old_tree --[[@as morph.Node[] ]]
+    const arr = old_tree --[[@as morph.Node[] ]]
     for i = 1, table.maxn(arr) do
-      local child = arr[i]
+      const child = arr[i]
       if child ~= nil then self:_unmount_tree(child) end
     end
   elseif node_type == 'tag' then
     -- Tag children can be any tree type, so recurse with _unmount_tree
     self:_unmount_tree((old_tree --[[@as morph.Tag]]).children)
   elseif node_type == 'component' then
-    local tag = old_tree --[[@as morph.Tag]]
-    local Component = tag.name --[[@as morph.Component<unknown, unknown>]]
+    const tag = old_tree --[[@as morph.Tag]]
+    const Component = tag.name --[[@as morph.Component<unknown, unknown>]]
 
     -- Skip if already unmounted (a prior unmount error can leave old_tree stale).
     if not tag.ctx then return end
-    local ctx = tag.ctx
+    const ctx = tag.ctx
 
     -- Unmount children first (depth-first)
     self:_unmount_tree(ctx.prev_rendered_children)
 
     -- Then unmount this component
     ctx.phase = 'unmount'
-    local ok, err = pcall(Component, ctx)
+    const ok, err = pcall(Component, ctx)
     ctx.on_change = nil
     ctx._register_after_render_callback = nil
     tag.ctx = nil
@@ -851,8 +851,8 @@ end
 --- @param new_tree morph.Tree
 --- @return morph.Tree
 function Reconciler:reconcile(old_tree, new_tree)
-  local old_type = tree_kind(old_tree)
-  local new_type = tree_kind(new_tree)
+  const old_type = tree_kind(old_tree)
+  const new_type = tree_kind(new_tree)
 
   -- If type changed, unmount old tree first
   if old_type ~= new_type then self:_unmount_tree(old_tree) end
@@ -863,14 +863,14 @@ function Reconciler:reconcile(old_tree, new_tree)
   end
 
   if new_type == 'array' then
-    local old_array = (old_type == 'array') and old_tree --[[@as morph.Node[]?]] or nil
+    const old_array = (old_type == 'array') and old_tree --[[@as morph.Node[]?]] or nil
     return self:reconcile_array(old_array, new_tree --[[@as morph.Node[] ]])
   end
 
   if new_type == 'tag' then
-    local new_tag = new_tree --[[@as morph.Tag]]
-    local old_children = (old_type == new_type) and (old_tree --[[@as morph.Tag]]).children or nil
-    local rendered = h(
+    const new_tag = new_tree --[[@as morph.Tag]]
+    const old_children = (old_type == new_type) and (old_tree --[[@as morph.Tag]]).children or nil
+    const rendered = h(
       new_tag.name --[[@as string]],
       new_tag.attributes,
       self:reconcile(old_children, new_tag.children)
@@ -903,16 +903,16 @@ function Reconciler:reconcile_array(old_nodes, new_nodes)
   --- @param index integer fallback key if no explicit key
   --- @return string
   local function node_kind_key(node, index)
-    local t = tree_kind(node)
+    const t = tree_kind(node)
     if t == 'nil' or t == 'boolean' or t == 'string' or t == 'number' then
       return t .. '-' .. tostring(index)
     elseif t == 'array' then
       return 'array-' .. tostring(index)
     elseif t == 'tag' then
-      local tag = node --[[@as morph.Tag]]
+      const tag = node --[[@as morph.Tag]]
       return 'tag-' .. tostring(tag.name) .. '-' .. tostring(tag.attributes.key or index)
     elseif t == 'component' then
-      local tag = node --[[@as morph.Tag]]
+      const tag = node --[[@as morph.Tag]]
       return 'component-' .. tostring(tag.name) .. '-' .. tostring(tag.attributes.key or index)
     end
     error 'unreachable'
@@ -925,31 +925,31 @@ function Reconciler:reconcile_array(old_nodes, new_nodes)
 
   -- Build key -> node map for old nodes (React-style reconciliation)
   -- This is O(n) and much faster than Levenshtein O(n²) for large lists
-  local old_by_key = {}
+  const old_by_key = {}
   for i = 1, table.maxn(old_nodes) do
-    local node = old_nodes[i]
+    const node = old_nodes[i]
     if node ~= nil then
-      local key = node_kind_key(node --[[@as morph.Node]], i)
+      const key = node_kind_key(node --[[@as morph.Node]], i)
       old_by_key[key] = node
     end
   end
 
   -- Scan new list, reusing nodes by key or mounting new ones
-  local result = {} --- @type morph.Node[]
+  const result = {} --- @type morph.Node[]
   for i = 1, table.maxn(new_nodes) do
-    local new_node = new_nodes[i]
-    if new_node ~= nil then
-      local key = node_kind_key(new_node --[[@as morph.Node]], i)
-      local old_node = old_by_key[key]
+    const new_node = new_nodes[i]
+    if new_node == nil then continue end
 
-      if old_node then
-        -- Key match: update existing node
-        table.insert(result, self:reconcile(old_node, new_node))
-        old_by_key[key] = nil -- Mark as used
-      else
-        -- No key match: mount new node
-        table.insert(result, self:reconcile(nil, new_node))
-      end
+    const key = node_kind_key(new_node --[[@as morph.Node]], i)
+    const old_node = old_by_key[key]
+
+    if old_node then
+      -- Key match: update existing node
+      table.insert(result, self:reconcile(old_node, new_node))
+      old_by_key[key] = nil -- Mark as used
+    else
+      -- No key match: mount new node
+      table.insert(result, self:reconcile(nil, new_node))
     end
   end
 
@@ -965,13 +965,13 @@ end
 --- @param old_tree morph.Tree
 --- @param new_tag morph.Tag
 function Reconciler:reconcile_component(old_tree, new_tag)
-  local Component = new_tag.name --[[@as morph.Component<unknown, unknown>]]
+  const Component = new_tag.name --[[@as morph.Component<unknown, unknown>]]
 
   -- Try to reuse existing context from old tree
   local ctx --- @type morph.Ctx<unknown, unknown>?
-  local old_type = tree_kind(old_tree)
+  const old_type = tree_kind(old_tree)
   if old_type == 'component' then
-    local old_tag = old_tree --[[@as morph.Tag]]
+    const old_tag = old_tree --[[@as morph.Tag]]
     -- Only reuse context when the component function is the same
     if old_tag.name == Component then
       ctx = old_tag.ctx
@@ -984,7 +984,7 @@ function Reconciler:reconcile_component(old_tree, new_tag)
   if ctx then
     ctx.phase = 'update'
   else
-    local props = new_tag.attributes --[[@as unknown]]
+    const props = new_tag.attributes --[[@as unknown]]
     ctx = Ctx.new(self.document.bufnr, self.document, props, nil, new_tag.children)
   end
 
@@ -1014,21 +1014,21 @@ function Reconciler:reconcile_component(old_tree, new_tag)
   -- ErrorBoundary: catch descendant render errors, show fallback instead of crashing
   local result
   if Component == Morph.ErrorBoundary then
-    local reconciled, res =
+    const reconciled, res =
       pcall(self.reconcile, self, ctx.prev_rendered_children, rendered_children)
     if not reconciled then
-      local state = ctx.state --[[@as morph.ErrorBoundaryState]]
+      const state = ctx.state --[[@as morph.ErrorBoundaryState]]
       state.has_error = true
-      local is_render_error = getmetatable(res) == RenderError
+      const is_render_error = getmetatable(res) == RenderError
       -- The short-circuits below only read RenderError fields after the
       -- metatable check proved the shape; the cast records that for the
       -- analyzer, which cannot narrow through getmetatable.
-      local render_error = res --[[@as morph.RenderError]]
+      const render_error = res --[[@as morph.RenderError]]
       state.error = {
-        message = is_render_error and render_error.message or tostring(res),
-        component_name = is_render_error and render_error.component_name or '',
-        phase = is_render_error and render_error.phase or '',
-        render_trace = is_render_error and render_error.render_trace or self:_trace_names(),
+        message = is_render_error ? render_error.message : tostring(res),
+        component_name = is_render_error ? render_error.component_name : '',
+        phase = is_render_error ? render_error.phase : '',
+        render_trace = is_render_error ? render_error.render_trace : self:_trace_names(),
       }
       rendered_children = ctx:build_error_fallback()
       result = self:reconcile(ctx.prev_rendered_children, rendered_children)
@@ -1072,10 +1072,10 @@ function Reconciler:rerender()
   if not self.mounted then return end
 
   self.rendering = true
-  local ok, err = pcall(function()
+  const ok, err = pcall(function()
     repeat
       self.render_again = false
-      local simplified_tree = self:reconcile(self.old_tree, self.tree)
+      const simplified_tree = self:reconcile(self.old_tree, self.tree)
       self.old_tree = self.tree
       self.document:render(simplified_tree)
       self:_run_after_render_callbacks()
@@ -1096,11 +1096,11 @@ function Reconciler:schedule_rerender()
     return
   end
 
-  if self.debounce_timer and self.debounce_timer:is_active() then return end
+  if self.debounce_timer?.:is_active() then return end
 
   -- Elapsed time past a full window still waits one window: the trailing
   -- render keeps its spacing rather than firing the instant work arrives.
-  local ms_since_last_invoke = vim.uv.now() - self.last_invoke_time
+  const ms_since_last_invoke = vim.uv.now() - self.last_invoke_time
   local delay
   if ms_since_last_invoke >= self.debounce_ms then
     delay = self.debounce_ms
@@ -1127,7 +1127,7 @@ function Reconciler:teardown()
     vim.b[self.document.bufnr]._morph_mounted = nil
   end
 
-  local timer = self.debounce_timer
+  const timer = self.debounce_timer
   if timer then
     timer:stop()
     timer:close()
@@ -1181,28 +1181,28 @@ end
 --- @param opts morph.LevenshteinOpts<T>
 --- @return morph.LevenshteinChange<T>[]
 local function levenshtein(opts)
-  local are_any_equal = opts.are_any_equal == nil and true or opts.are_any_equal
-  local cost_of_add = opts.cost and opts.cost.of_add or 1
-  local cost_of_delete = opts.cost and opts.cost.of_delete or 1
-  local cost_of_change = opts.cost and opts.cost.of_change or function() return 1 end
+  const are_any_equal = opts.are_any_equal ?? true
+  const cost_of_add = opts.cost?.of_add or 1
+  const cost_of_delete = opts.cost?.of_delete or 1
+  const cost_of_change = opts.cost?.of_change or function() return 1 end
 
-  local from, to = opts.from, opts.to
-  local m, n = table.maxn(from), table.maxn(to)
+  const from, to = opts.from, opts.to
+  const m, n = table.maxn(from), table.maxn(to)
 
   -- Each cell dp[i][j] is the minimum cost to transform from[1..i] into
   -- to[1..j].
-  local dp = {} --- @type table<integer, table<integer, integer>>
+  const dp = {} --- @type table<integer, table<integer, integer>>
   for i = 0, m do
     dp[i] = { [0] = i * cost_of_delete }
   end
-  local first_row = assert(dp[0])
+  const first_row = assert(dp[0])
   for j = 1, n do
     first_row[j] = j * cost_of_add
   end
   for i = 1, m do
-    local row, above = assert(dp[i]), assert(dp[i - 1])
+    const row, above = assert(dp[i]), assert(dp[i - 1])
     for j = 1, n do
-      local a, b = from[i], to[j]
+      const a, b = from[i], to[j]
       if are_any_equal and a == b then
         row[j] = assert(above[j - 1])
       else
@@ -1221,29 +1221,29 @@ local function levenshtein(opts)
   -- comparing the cell values, since variable costs make a cheaper path
   -- invisible in the values alone. Ties prefer delete > add > change, so
   -- removing 'b' from ['a','b'] deletes it rather than substituting it.
-  local changes = {} --- @type morph.LevenshteinChange<T>[]
+  const changes = {} --- @type morph.LevenshteinChange<T>[]
   local i, j = m, n
 
   while i > 0 or j > 0 do
-    local row, above = assert(dp[i]), dp[i - 1]
-    local current = assert(row[j])
-    local can_delete = above ~= nil and assert(above[j]) + cost_of_delete == current
-    local can_add = j > 0 and assert(row[j - 1]) + cost_of_add == current
+    const row, above = assert(dp[i]), dp[i - 1]
+    const current = assert(row[j])
+    const can_delete = above ~= nil and assert(above[j]) + cost_of_delete == current
+    const can_add = j > 0 and assert(row[j - 1]) + cost_of_add == current
     local can_diag = false
     if above and j > 0 then
-      local a, b = from[i], to[j]
-      local change_cost = are_any_equal and a == b and 0
-        or cost_of_change(a --[[@as T]], b --[[@as T]], i, j)
+      const a, b = from[i], to[j]
+      const change_cost =
+        are_any_equal and a == b ? 0 : cost_of_change(a --[[@as T]], b --[[@as T]], i, j)
       can_diag = assert(above[j - 1]) + change_cost == current
     end
 
     -- Choose operation with priority: delete > add > diagonal (change/keep)
     if can_delete then
       table.insert(changes, { kind = 'delete', item = from[i] --[[@as T]], index = i })
-      i = i - 1
+      i -= 1
     elseif can_add then
       table.insert(changes, { kind = 'add', item = to[j] --[[@as T]], index = i + 1 })
-      j = j - 1
+      j -= 1
     elseif can_diag then
       if not are_any_equal or from[i] ~= to[j] then
         table.insert(
@@ -1272,18 +1272,18 @@ end
 --- @param opts { tree: morph.Tree, readonly_default?: boolean, on_tag?: fun(tag: morph.Tag, start0: morph.Pos00, stop0: morph.Pos00) }
 --- @return string[]
 function Morph.markup_to_lines(opts)
-  local lines = {} --- @type string[]
-  local line_buffers = {} --- @type string[][]
+  const lines = {} --- @type string[]
+  const line_buffers = {} --- @type string[][]
   local curr_line1, curr_col1 = 1, 1 -- 1-based position tracking
 
   -- Stack of text accumulators - each tag tracks its own text content
   -- so we can cache it for on_change handlers later
-  local text_accumulators = {} --- @type { text: string[] }[]
+  const text_accumulators = {} --- @type { text: string[] }[]
 
   -- Stack of tags currently being rendered. A tag records its enclosing tag
   -- as `parent`, so the guard can later ask whether a changed editable tag
   -- sits inside a changed readonly one (content question, no positions).
-  local tag_stack = {} --- @type morph.Tag[]
+  const tag_stack = {} --- @type morph.Tag[]
 
   --- @param s string
   local function emit_text(s)
@@ -1293,7 +1293,7 @@ function Morph.markup_to_lines(opts)
       line_buffers[curr_line1] = buf
     end
     table.insert(buf, s)
-    curr_col1 = curr_col1 + #s
+    curr_col1 += #s
     -- Append to all active accumulators (for nested tags)
     for _, acc in ipairs(text_accumulators) do
       table.insert(acc.text, s)
@@ -1301,7 +1301,7 @@ function Morph.markup_to_lines(opts)
   end
 
   local function emit_newline()
-    curr_line1 = curr_line1 + 1
+    curr_line1 += 1
     curr_col1 = 1
     for _, acc in ipairs(text_accumulators) do
       table.insert(acc.text, '\n')
@@ -1311,7 +1311,7 @@ function Morph.markup_to_lines(opts)
   --- @param node morph.Tree
   --- @param parent_readonly? boolean
   local function visit(node, parent_readonly)
-    local node_type = tree_kind(node)
+    const node_type = tree_kind(node)
 
     if node_type == 'string' then
       -- Readonly text needs extmarks of its own, or the guard could not see an
@@ -1322,10 +1322,10 @@ function Morph.markup_to_lines(opts)
       -- string gets no tag: its text belongs to whatever surrounds it, and a
       -- tag of its own would sit next to the editable tags beside it, so an
       -- edit at that edge would have two tags competing for it.
-      local wrap = parent_readonly
-      local enclosing = tag_stack[#tag_stack]
-      if wrap and not (enclosing and enclosing.literal) then
-        local lit = h('text', {}, node)
+      const wrap = parent_readonly
+      const enclosing = tag_stack[#tag_stack]
+      if wrap and not enclosing?.literal then
+        const lit = h('text', {}, node)
         lit.literal = true
         return visit(lit, parent_readonly)
       end
@@ -1333,11 +1333,11 @@ function Morph.markup_to_lines(opts)
       -- like big tables emit one single-line string per cell, and vim.split
       -- spins up a gsplit closure plus segment bookkeeping for every one of
       -- them. A plain find skips all of that when there is nothing to split.
-      local s = node --[[@as string]]
+      const s = node --[[@as string]]
       if not s:find('\n', 1, true) then
         emit_text(s)
       else
-        local parts = vim.split(s, '\n')
+        const parts = vim.split(s, '\n')
         for i, part in ipairs(parts) do
           if i > 1 then emit_newline() end
           emit_text(part)
@@ -1349,13 +1349,13 @@ function Morph.markup_to_lines(opts)
       -- delegation below never reaches the split path.
       return visit(tostring(node --[[@as number]]), parent_readonly)
     elseif node_type == 'array' then
-      local nodes = node --[[@as morph.Node[] ]]
+      const nodes = node --[[@as morph.Node[] ]]
       for i = 1, table.maxn(nodes) do
-        local child = nodes[i]
+        const child = nodes[i]
         if child ~= nil then visit(child, parent_readonly) end
       end
     elseif node_type == 'tag' then
-      local tag = node --[[@as morph.Tag]]
+      const tag = node --[[@as morph.Tag]]
       table.insert(text_accumulators, { text = {} })
 
       -- A readonly tag locks its entire subtree: every element inside
@@ -1366,29 +1366,29 @@ function Morph.markup_to_lines(opts)
       tag.parent = tag_stack[#tag_stack]
       tag_stack[#tag_stack + 1] = tag
 
-      local start0 = Pos00.new(curr_line1 - 1, curr_col1 - 1)
+      const start0 = Pos00.new(curr_line1 - 1, curr_col1 - 1)
       visit(tag.children, tag.readonly)
-      local stop0 = Pos00.new(curr_line1 - 1, curr_col1 - 1)
+      const stop0 = Pos00.new(curr_line1 - 1, curr_col1 - 1)
 
       tag_stack[#tag_stack] = nil
 
       -- Cache the rendered text on the tag: the guard decides what changed
       -- by comparing live content against this expectation.
-      local acc = assert(table.remove(text_accumulators))
+      const acc = assert(table.remove(text_accumulators))
       tag.curr_text = table.concat(acc.text)
 
       if opts.on_tag then opts.on_tag(tag, start0, stop0) end
     elseif node_type == 'component' then
-      local tag = node --[[@as morph.Tag]]
-      local Component = tag.name --[[@as morph.Component<unknown, unknown>]]
-      local ctx = Ctx.new(nil, nil, tag.attributes, nil, tag.children)
+      const tag = node --[[@as morph.Tag]]
+      const Component = tag.name --[[@as morph.Component<unknown, unknown>]]
+      const ctx = Ctx.new(nil, nil, tag.attributes, nil, tag.children)
 
-      local start0 = Pos00.new(curr_line1 - 1, curr_col1 - 1)
+      const start0 = Pos00.new(curr_line1 - 1, curr_col1 - 1)
       -- A component tag's own readonly attribute gates its output tree; tags
       -- inside the component can still override with their own attribute.
-      local component_readonly = resolve_readonly(tag, parent_readonly)
+      const component_readonly = resolve_readonly(tag, parent_readonly)
       visit(Component(ctx), component_readonly)
-      local stop0 = Pos00.new(curr_line1 - 1, curr_col1 - 1)
+      const stop0 = Pos00.new(curr_line1 - 1, curr_col1 - 1)
 
       -- Immediately unmount (this is stateless rendering)
       ctx.phase = 'unmount'
@@ -1404,8 +1404,8 @@ function Morph.markup_to_lines(opts)
   -- Finalize: concatenate line buffers into final lines table.
   -- table.concat is O(n) and single-allocation in LuaJIT.
   for i = 1, curr_line1 do
-    local buf = line_buffers[i]
-    lines[i] = buf and table.concat(buf) or ''
+    const buf = line_buffers[i]
+    lines[i] = buf ? table.concat(buf) : ''
   end
 
   return lines
@@ -1432,10 +1432,10 @@ function Morph.markup_to_string(opts) return table.concat(Morph.markup_to_lines(
 --- @return integer prefix Common leading lines (the region's 0-based top row)
 --- @return integer suffix Common trailing lines
 local function trim_common_edges(old_lines, new_lines)
-  local n, m = #old_lines, #new_lines
+  const n, m = #old_lines, #new_lines
   local prefix = 0
   while prefix < n and prefix < m and old_lines[prefix + 1] == new_lines[prefix + 1] do
-    prefix = prefix + 1
+    prefix += 1
   end
   local suffix = 0
   while
@@ -1443,7 +1443,7 @@ local function trim_common_edges(old_lines, new_lines)
     and suffix < m - prefix
     and old_lines[n - suffix] == new_lines[m - suffix]
   do
-    suffix = suffix + 1
+    suffix += 1
   end
   return prefix, suffix
 end
@@ -1455,7 +1455,7 @@ end
 --- @param suffix integer
 --- @return string[]
 local function middle_lines(lines, prefix, suffix)
-  local out = {}
+  const out = {}
   for i = prefix + 1, #lines - suffix do
     out[#out + 1] = lines[i]
   end
@@ -1477,15 +1477,15 @@ end
 --- @return integer? top0 nil when the arrays are identical
 --- @return integer? bottom0
 function Morph.changed_rows(old_lines, new_lines)
-  local n, m = #old_lines, #new_lines
-  local prefix, suffix = trim_common_edges(old_lines, new_lines)
-  local region_old, region_new = n - suffix - prefix, m - suffix - prefix
+  const n, m = #old_lines, #new_lines
+  const prefix, suffix = trim_common_edges(old_lines, new_lines)
+  const region_old, region_new = n - suffix - prefix, m - suffix - prefix
   if region_old == 0 and region_new == 0 then return nil, nil end
 
-  local removed = math.max(0, region_old - region_new)
-  local top0 = math.max(0, prefix - removed)
+  const removed = math.max(0, region_old - region_new)
+  const top0 = math.max(0, prefix - removed)
   local bottom0 = m - suffix
-  if region_old == region_new and suffix > 0 then bottom0 = bottom0 - 1 end
+  if region_old == region_new and suffix > 0 then bottom0 -= 1 end
   -- Deleting every line leaves one empty line and moves all marks past it. When
   -- the old text ended in a blank line, the trim takes the two for the same one.
   if m == 1 and new_lines[1] == '' then bottom0 = 1 end
@@ -1509,14 +1509,14 @@ function Morph.patch_lines(bufnr, old_lines, new_lines, opts)
   if bufnr == 0 then bufnr = vim.api.nvim_get_current_buf() end
   old_lines = old_lines or vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
 
-  local max_lines = math.max(#old_lines, #new_lines)
+  const max_lines = math.max(#old_lines, #new_lines)
 
   -- Stage 1 (O(1)): check if the line count changed enough that
   -- Levenshtein would be wasteful - if so, do a full buffer replace.
   if max_lines > 500 then
-    local len_delta = math.abs(#old_lines - #new_lines) / max_lines
+    const len_delta = math.abs(#old_lines - #new_lines) / max_lines
     if len_delta > 0.3 then
-      local view = vim.fn.winsaveview()
+      const view = vim.fn.winsaveview()
       vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, new_lines)
       vim.fn.winrestview(view)
       return
@@ -1526,10 +1526,10 @@ function Morph.patch_lines(bufnr, old_lines, new_lines, opts)
   -- Trim common prefix/suffix lines so Levenshtein only sees the changed
   -- middle. A one-line insertion deep in a 1000-line list would otherwise
   -- balloon its O(n^2) cost; most tree-view edits are localised.
-  local prefix, suffix = trim_common_edges(old_lines, new_lines)
+  const prefix, suffix = trim_common_edges(old_lines, new_lines)
 
   --- @type morph.LevenshteinChange<string>[]
-  local line_changes = levenshtein {
+  const line_changes = levenshtein {
     from = middle_lines(old_lines, prefix, suffix),
     to = middle_lines(new_lines, prefix, suffix),
   }
@@ -1547,14 +1547,14 @@ function Morph.patch_lines(bufnr, old_lines, new_lines, opts)
   -- within the visible window is left exactly where nvim put it, so short
   -- documents and ordinary first renders keep their normal cursor placement.
   local visible_top, visible_bottom = nil, nil
-  if opts and opts.first and vim.fn.bufwinid(bufnr) == vim.api.nvim_get_current_win() then
-    local view = vim.fn.winsaveview()
+  if opts?.first and vim.fn.bufwinid(bufnr) == vim.api.nvim_get_current_win() then
+    const view = vim.fn.winsaveview()
     visible_top = view.topline
     visible_bottom = view.topline + vim.api.nvim_win_get_height(0) - 1
   end
 
   for _, change in ipairs(line_changes) do
-    local line0 = prefix + change.index - 1
+    const line0 = prefix + change.index - 1
 
     if change.kind == 'add' then
       --- @cast change morph.LevenshteinChangeAdd<string>
@@ -1565,13 +1565,13 @@ function Morph.patch_lines(bufnr, old_lines, new_lines, opts)
     elseif change.kind == 'change' then
       --- @cast change morph.LevenshteinChangeChange<string>
       -- For changed lines, do character-level diffing for minimal edits
-      local char_changes = levenshtein {
+      const char_changes = levenshtein {
         from = vim.split(change.from, ''),
         to = vim.split(change.to, ''),
       }
 
       for _, char_change in ipairs(char_changes) do
-        local col0 = char_change.index - 1
+        const col0 = char_change.index - 1
         if char_change.kind == 'add' then
           --- @cast char_change morph.LevenshteinChangeAdd<string>
           vim.api.nvim_buf_set_text(bufnr, line0, col0, line0, col0, { char_change.item })
@@ -1594,10 +1594,10 @@ function Morph.patch_lines(bufnr, old_lines, new_lines, opts)
   -- an option -- it would undo a cursor that legitimately moved within the
   -- window, which is the behaviour ordinary renders depend on.
   if not visible_top or not visible_bottom then return end
-  local row, col = unpack(vim.api.nvim_win_get_cursor(0))
+  const row, col = unpack(vim.api.nvim_win_get_cursor(0))
   if row >= visible_top and row <= visible_bottom then return end
   vim.api.nvim_win_set_cursor(0, { visible_top, col })
-  local view = vim.fn.winsaveview()
+  const view = vim.fn.winsaveview()
   vim.fn.winrestview { topline = visible_top, leftcol = view.leftcol }
 end
 
@@ -1616,7 +1616,7 @@ end
 
 -- Keymap modes paired with the tag attributes that hold their handlers. One
 -- table instead of two index-linked arrays, which could desynchronize.
-local KEYMAP_MODES = {
+const KEYMAP_MODES = {
   { mode = 'i', attr = 'imap' },
   { mode = 'n', attr = 'nmap' },
   { mode = 'v', attr = 'vmap' },
@@ -1629,7 +1629,7 @@ local KEYMAP_MODES = {
 --- @param list { extmark: morph.Extmark }[]
 local function sort_innermost_first(list)
   table.sort(list, function(a, b)
-    local ea, eb = a.extmark, b.extmark
+    const ea, eb = a.extmark, b.extmark
     if ea.start == eb.start and ea.stop == eb.stop then return ea.id < eb.id end
     return ea.start >= eb.start and ea.stop <= eb.stop
   end)
@@ -1643,14 +1643,14 @@ end
 local function restore_buffer_keymaps(self)
   for _, keymap in ipairs(KEYMAP_MODES) do
     for _, map in ipairs(vim.api.nvim_buf_get_keymap(self.bufnr, keymap.mode)) do
-      local opts = { buffer = self.bufnr } --[[@as vim.keymap.del.Opts]]
+      const opts = { buffer = self.bufnr } --[[@as vim.keymap.del.Opts]]
       --- @diagnostic disable-next-line: param-type-mismatch
       pcall(vim.keymap.del, keymap.mode, map.lhs, opts)
     end
     for _, map in pairs(self.original_keymaps[keymap.mode] or {}) do
       -- Wrap mapset in nvim_buf_call to ensure buffer-local maps are restored
       -- to self.bufnr, regardless of which buffer is currently focused
-      vim.api.nvim_buf_call(self.bufnr, function() vim.fn.mapset(map) end)
+      vim.api.nvim_buf_call(self.bufnr, || -> do vim.fn.mapset(map) end)
     end
   end
 end
@@ -1681,18 +1681,18 @@ end
 --- @param opts? morph.NewOpts
 --- @return morph.Morph
 function Morph.new(bufnr, opts)
-  local init_opts = opts or {}
+  const init_opts = opts or {}
   if bufnr == nil or bufnr == 0 then bufnr = vim.api.nvim_get_current_buf() end
 
   -- Each buffer gets its own namespace for extmarks
-  local buffer_vars = assert(vim.b[bufnr])
+  const buffer_vars = assert(vim.b[bufnr])
   local ns = buffer_vars._renderer_ns --[[@as integer?]]
   if ns == nil then
     ns = vim.api.nvim_create_namespace('morph:' .. tostring(bufnr))
     buffer_vars._renderer_ns = ns
   end
 
-  local self = setmetatable({
+  const self = setmetatable({
     bufnr = bufnr,
     ns = ns,
     -- Renderer-level readonly default: when true, every tag without an
@@ -1723,7 +1723,7 @@ function Morph.new(bufnr, opts)
   end
 
   -- Clean up when buffer is deleted
-  local cleanup_autocmd = vim.api.nvim_create_autocmd({ 'BufDelete', 'BufUnload', 'BufWipeout' }, {
+  const cleanup_autocmd = vim.api.nvim_create_autocmd({ 'BufDelete', 'BufUnload', 'BufWipeout' }, {
     buffer = self.bufnr,
     callback = function()
       -- Delete the probe buffer too: it is per-instance state, and a
@@ -1734,7 +1734,7 @@ function Morph.new(bufnr, opts)
       end
     end,
   })
-  table.insert(self.cleanup_hooks, function() vim.api.nvim_del_autocmd(cleanup_autocmd) end)
+  table.insert(self.cleanup_hooks, || -> do vim.api.nvim_del_autocmd(cleanup_autocmd) end)
 
   return self
 end
@@ -1759,8 +1759,8 @@ end
 --- would balloon over them (the probe's writeback would then erase the hole).
 --- @param pending_extmarks morph.PendingExtmark[]
 local function apply_boundary_gravity(pending_extmarks)
-  local editable_stop_keys = {}
-  local editable_zero_start_keys = {}
+  const editable_stop_keys = {}
+  const editable_zero_start_keys = {}
   for _, pending in ipairs(pending_extmarks) do
     if not pending.tag.readonly then
       editable_stop_keys[tostring(pending.stop)] = true
@@ -1770,7 +1770,7 @@ local function apply_boundary_gravity(pending_extmarks)
     end
   end
   for _, pending in ipairs(pending_extmarks) do
-    local zero_width = pending.start == pending.stop
+    const zero_width = pending.start == pending.stop
     if
       not pending.tag.readonly
       and not zero_width
@@ -1798,7 +1798,7 @@ function Morph:render(tree)
 
   -- Buffer may not be ready during startup; see when_buffer_ready.
   if not is_buffer_api_ready(self.bufnr) then
-    when_buffer_ready(self.bufnr, function() self:render(tree) end)
+    when_buffer_ready(self.bufnr, || -> do self:render(tree) end)
     return
   end
 
@@ -1807,11 +1807,11 @@ function Morph:render(tree)
 
   -- We need to collect extmarks during tree traversal, but can't create them
   -- until after the buffer text is updated (extmarks need valid positions)
-  local pending_extmarks = {} --- @type morph.PendingExtmark[]
+  const pending_extmarks = {} --- @type morph.PendingExtmark[]
   -- Every resolved-editable tag, in render order: the probe's regions.
-  local probe_regions = {} --- @type morph.Tag[]
+  const probe_regions = {} --- @type morph.Tag[]
   -- Every key that some tag handles, in every mode.
-  local handled_keys = {} --- @type { mode: string, lhs: string }[]
+  const handled_keys = {} --- @type { mode: string, lhs: string }[]
 
   -- Clear all buffer-local keymaps, then restore originals
   restore_buffer_keymaps(self)
@@ -1863,11 +1863,11 @@ function Morph:render(tree)
   -- Neovim tries the newest mapping first, and `nowait` runs a complete match
   -- as soon as it is found. Shorter keys go in first, so that `ds` is found
   -- before `d` and `d` waits for it.
-  table.sort(handled_keys, function(a, b) return #a.lhs < #b.lhs end)
+  table.sort(handled_keys, |a, b| -> #a.lhs < #b.lhs)
   for _, key in ipairs(handled_keys) do
-    local mode, lhs = key.mode, key.lhs
+    const mode, lhs = key.mode, key.lhs
     vim.keymap.set(mode, lhs, function()
-      local result = self:_dispatch_keypress(mode, lhs)
+      const result = self:_dispatch_keypress(mode, lhs)
 
       -- '' swallows the keypress; normal mode needs the g@ no-op trick.
       if result == '' and mode ~= 'i' then
@@ -1898,7 +1898,7 @@ function Morph:render(tree)
 
   -- The first render replaces whatever scaffolding the buffer started with, so
   -- there is no text for the cursor to legitimately follow; see patch_lines.
-  local first_render = self.changedtick == nil
+  const first_render = self.changedtick == nil
 
   -- Clear extmarks BEFORE patching to avoid Neovim's auto-deletion overhead
   -- when lines with extmarks are deleted by patch_lines
@@ -1915,15 +1915,15 @@ function Morph:render(tree)
 
   -- Create extmarks for the new tree
   for _, pending in ipairs(pending_extmarks) do
-    local extmark = Extmark.new(self.bufnr, self.ns, pending.start, pending.stop, pending.opts)
+    const extmark = Extmark.new(self.bufnr, self.ns, pending.start, pending.stop, pending.opts)
     self.text_content.extmark_ids_to_tag[extmark.id] = pending.tag
     self.text_content.tags_to_extmark_ids[pending.tag] = extmark.id
   end
   -- First pending_extmark is the outermost <text> node (DFS order).
   -- If it spans the full buffer, it's the top-level tag.
-  local first = pending_extmarks[1]
-  local rendered_end = Pos00.new(#lines - 1, #(lines[#lines] or ''))
-  if first and first.start[1] == 0 and first.start[2] == 0 and first.stop == rendered_end then
+  const first = pending_extmarks[1]
+  const rendered_end = Pos00.new(#lines - 1, #(lines[#lines] or ''))
+  if first?.start[1] == 0 and first.start[2] == 0 and first.stop == rendered_end then
     self.text_content.top_level_tag = first.tag
   end
 
@@ -1956,14 +1956,14 @@ end
 --- @param opts? morph.MountOpts
 function Morph:mount(tree, opts)
   opts = opts or {}
-  local debounce_ms = opts.debounce_ms or (vim.env.NVIM_TEST and 0 or 16)
+  const debounce_ms = opts.debounce_ms or (vim.env.NVIM_TEST ? 0 : 16)
   if vim.b[self.bufnr]._morph_mounted then
     error('Morph:mount() can only be called once per buffer', 0)
   end
 
   -- May not be ready during startup; re-entering mount preserves opts.
   if not is_buffer_api_ready(self.bufnr) then
-    when_buffer_ready(self.bufnr, function() self:mount(tree, opts) end)
+    when_buffer_ready(self.bufnr, || -> do self:mount(tree, opts) end)
     return
   end
 
@@ -2023,7 +2023,7 @@ end
 --- @param mode? string
 --- @return boolean
 local function position_intersects_extmark(pos, extmark, mode)
-  local start, stop = extmark.start, extmark.stop
+  const start, stop = extmark.start, extmark.stop
 
   -- Zero-width extmarks at cursor position are considered intersecting
   if pos == start and pos == stop then return true end
@@ -2039,7 +2039,7 @@ local function position_intersects_extmark(pos, extmark, mode)
     -- An element ending in a newline strands the cursor on the following
     -- empty line, where it has nowhere else to be; treat it as inside.
     if pos[2] == 0 and stop[2] == 0 then
-      local line = vim.api.nvim_buf_get_lines(extmark.bufnr, pos[1], pos[1] + 1, true)[1] or ''
+      const line = vim.api.nvim_buf_get_lines(extmark.bufnr, pos[1], pos[1] + 1, true)[1] or ''
       if #line == 0 then return true end
     end
 
@@ -2066,11 +2066,11 @@ function Morph:get_elements_at(pos, mode)
   mode = (mode or vim.api.nvim_get_mode().mode):sub(1, 1)
 
   -- Get candidate extmarks and convert to elements
-  local candidates = Extmark._get_in_range(self.bufnr, self.ns, pos, pos)
+  const candidates = Extmark._get_in_range(self.bufnr, self.ns, pos, pos)
 
-  local elements = {} --- @type morph.Element[]
+  const elements = {} --- @type morph.Element[]
   for _, extmark in ipairs(candidates) do
-    local tag = self.text_content.extmark_ids_to_tag[extmark.id]
+    const tag = self.text_content.extmark_ids_to_tag[extmark.id]
     if tag and position_intersects_extmark(pos, extmark, mode) then
       table.insert(elements, vim.tbl_extend('force', {}, tag, { extmark = extmark }))
     end
@@ -2088,7 +2088,7 @@ end
 function Morph:get_element_by_id(id)
   for tag, extmark_id in pairs(self.text_content.tags_to_extmark_ids) do
     if tag.attributes.id == id then
-      local extmark = assert(Extmark.by_id(self.bufnr, self.ns, extmark_id))
+      const extmark = assert(Extmark.by_id(self.bufnr, self.ns, extmark_id))
       return vim.tbl_extend('force', {}, tag, { extmark = extmark }) --[[@as morph.Element]]
     end
   end
@@ -2115,33 +2115,33 @@ function _G.MorphOpFuncNoop() end
 --- @param lhs string
 --- @return string?
 function Morph:_dispatch_keypress(mode, lhs)
-  local cursor = vim.api.nvim_win_get_cursor(0)
-  local pos0 = { cursor[1] - 1, cursor[2] } --- @type [integer, integer]
+  const cursor = vim.api.nvim_win_get_cursor(0)
+  const pos0 = { cursor[1] - 1, cursor[2] } --- @type [integer, integer]
 
-  local elements = self:get_elements_at(pos0)
+  const elements = self:get_elements_at(pos0)
   if #elements == 0 then return lhs end
 
   -- Dispatch to handlers, bubbling up until one handles it
   local should_cancel = false
   for _, elem in ipairs(elements) do
     --- @type unknown
-    local handler = vim.tbl_get(elem.attributes, mode .. 'map', lhs)
-    if vim.is_callable(handler) then
-      --- @cast handler fun(event: table): string?
-      local event = { tag = elem, mode = mode, lhs = lhs, bubble_up = true }
-      local result = handler(event)
+    const handler = vim.tbl_get(elem.attributes, mode .. 'map', lhs)
+    if not vim.is_callable(handler) then continue end
 
-      if result == '' then
-        -- Handler wants to cancel, but let event bubble in case parent handles it
-        should_cancel = true
-        if not event.bubble_up then break end
-      else
-        return result
-      end
+    --- @cast handler fun(event: table): string?
+    const event = { tag = elem, mode = mode, lhs = lhs, bubble_up = true }
+    const result = handler(event)
+
+    if result == '' then
+      -- Handler wants to cancel, but let event bubble in case parent handles it
+      should_cancel = true
+      if not event.bubble_up then break end
+    else
+      return result
     end
   end
 
-  return should_cancel and '' or lhs
+  return should_cancel ? '' : lhs
 end
 
 --------------------------------------------------------------------------------
@@ -2191,7 +2191,7 @@ local function create_buf_watcher(bufnr, is_rendering, callback)
     )
   end
 
-  local watcher = { pending_edits = 0 }
+  const watcher = { pending_edits = 0 }
 
   -- Count on_bytes events but judge nothing yet; only events from while morph
   -- is not rendering count as user edits, since policing morph's own writes
@@ -2199,10 +2199,10 @@ local function create_buf_watcher(bufnr, is_rendering, callback)
   -- NOTE: must NOT return true -- a true return from a Lua nvim_buf_listen
   -- callback DETACHES the listener (nil continues), the opposite of the C
   -- API's Boolean.
-  local attach_ok = vim.api.nvim_buf_attach(bufnr, false, {
+  const attach_ok = vim.api.nvim_buf_attach(bufnr, false, {
     on_bytes = function(...)
       if is_rendering() then return end
-      watcher.pending_edits = watcher.pending_edits + 1
+      watcher.pending_edits += 1
     end,
   })
 
@@ -2231,7 +2231,7 @@ local function create_buf_watcher(bufnr, is_rendering, callback)
   -- Report the closed burst once TextChanged says the buffer is stable.
   watcher.text_changed_autocmd_id = vim.api.nvim_create_autocmd(
     { 'TextChanged', 'TextChangedI', 'TextChangedP' },
-    { buffer = bufnr, callback = function() watcher.flush() end }
+    { buffer = bufnr, callback = || -> do watcher.flush() end }
   )
 
   -- Track the settled cursor for readonly reverts' pre-edit snapshot: by the
@@ -2263,10 +2263,10 @@ function Morph:_ensure_buf_watcher()
 
   self.buf_watcher = create_buf_watcher(
     self.bufnr,
-    function() return self.changing end,
+    || -> self.changing,
     -- Called once per closed burst; the guard then reads the live lines and
     -- judges the tags on the changed rows (see changed_rows).
-    function() self:_on_bytes_burst() end
+    || -> do self:_on_bytes_burst() end
   )
   table.insert(self.cleanup_hooks, self.buf_watcher.cleanup)
 end
@@ -2303,10 +2303,10 @@ function Morph:_revert_violation(violated)
   end
   -- Restore the pre-edit cursor: nvim has already adjusted (and clamped) the
   -- live position by handler time.
-  local restore_cursor = self.buf_watcher and self.buf_watcher.cursor_sample or nil
+  const restore_cursor = self.buf_watcher?.cursor_sample or nil
   local function restore()
     if not restore_cursor then return end
-    local win = vim.fn.bufwinid(self.bufnr)
+    const win = vim.fn.bufwinid(self.bufnr)
     if win ~= -1 then pcall(vim.api.nvim_win_set_cursor, win, restore_cursor) end
   end
   vim.schedule(function()
@@ -2330,8 +2330,8 @@ end
 function Morph:_flash_readonly(start, stop)
   pcall(function()
     --- @type { range: function }
-    local hl = vim.hl or vim.highlight
-    local ns = vim.api.nvim_create_namespace('morph_flash_' .. self.bufnr)
+    const hl = vim.hl or vim.highlight
+    const ns = vim.api.nvim_create_namespace('morph_flash_' .. self.bufnr)
     hl.range(self.bufnr, ns, 'Search', { start[1], start[2] }, { stop[1], stop[2] }, {
       timeout = 300,
     })
@@ -2391,9 +2391,9 @@ end
 --- @param text string
 --- @return table? event
 local function fire_tag_on_change(tag, text)
-  local on_change = tag.attributes.on_change
+  const on_change = tag.attributes.on_change
   if not vim.is_callable(on_change) then return nil end
-  local event = { text = text, bubble_up = true }
+  const event = { text = text, bubble_up = true }
   --- @diagnostic disable-next-line: need-check-nil
   on_change(event)
   return event
@@ -2412,8 +2412,8 @@ function Morph:_on_bytes_burst()
   -- base stands, so the next drain re-diffs and still contains this burst.
   if self.changing then return end
 
-  local lines = vim.api.nvim_buf_get_lines(self.bufnr, 0, -1, false)
-  local top0, bottom0 = Morph.changed_rows(self.text_content.lines, lines)
+  const lines = vim.api.nvim_buf_get_lines(self.bufnr, 0, -1, false)
+  const top0, bottom0 = Morph.changed_rows(self.text_content.lines, lines)
   -- No changed rows means content identical to the snapshot: type-and-delete
   -- bursts land here and correctly police nothing.
   if not top0 then return end
@@ -2423,7 +2423,7 @@ function Morph:_on_bytes_burst()
 
   -- A non-nil top0 guarantees a real bottom0; the checker cannot narrow
   -- multi-returns, so cast it.
-  local editable, locked = self:_collect_changed_tags(top0, bottom0 --[[@as integer]])
+  const editable, locked = self:_collect_changed_tags(top0, bottom0 --[[@as integer]])
 
   -- A changed readonly tag with no changed editable descendant is a
   -- violation (the edit touched locked text that no hole's edit explains).
@@ -2464,7 +2464,7 @@ function Morph:_on_bytes_burst()
     sort_innermost_first(editable)
     self:_with_textlock(function()
       for _, m in ipairs(editable) do
-        local event = fire_tag_on_change(m.tag, m.text)
+        const event = fire_tag_on_change(m.tag, m.text)
         if event and not event.bubble_up then break end
       end
     end)
@@ -2478,12 +2478,12 @@ function Morph:_on_bytes_burst()
 
   -- Classic apps have no locked tree: the whole buffer is the top-level tag's
   -- content, so hand the change to its on_change.
-  local top = self.text_content.top_level_tag
+  const top = self.text_content.top_level_tag
   if not (top and vim.is_callable(top.attributes.on_change)) then return end
-  local content = table.concat(lines, '\n')
+  const content = table.concat(lines, '\n')
   if top.curr_text == content then return end
   top.curr_text = content
-  self:_with_textlock(function() fire_tag_on_change(top, content) end)
+  self:_with_textlock(|| -> do fire_tag_on_change(top, content) end)
 end
 
 --- @private
@@ -2496,13 +2496,13 @@ end
 --- @return morph.TagChange[] editable
 --- @return morph.TagChange[] locked
 function Morph:_collect_changed_tags(top0, bottom0)
-  local editable = {} --- @type morph.TagChange[]
-  local locked = {} --- @type morph.TagChange[]
-  local last_row = vim.api.nvim_buf_line_count(self.bufnr) - 1
+  const editable = {} --- @type morph.TagChange[]
+  const locked = {} --- @type morph.TagChange[]
+  const last_row = vim.api.nvim_buf_line_count(self.bufnr) - 1
   if top0 > last_row then return editable, locked end
   -- The bottom row may sit past the buffer end (a delete moves marks there),
   -- but the line read must stay in bounds.
-  local bottom_line = vim.api.nvim_buf_get_lines(
+  const bottom_line = vim.api.nvim_buf_get_lines(
     self.bufnr,
     math.min(bottom0, last_row),
     math.min(bottom0 + 1, last_row + 1),
@@ -2510,7 +2510,7 @@ function Morph:_collect_changed_tags(top0, bottom0)
   )[1]
     or ''
 
-  local raw = vim.api.nvim_buf_get_extmarks(
+  const raw = vim.api.nvim_buf_get_extmarks(
     self.bufnr,
     self.ns,
     { top0, 0 },
@@ -2518,14 +2518,14 @@ function Morph:_collect_changed_tags(top0, bottom0)
     { details = true, overlap = true }
   )
   for _, ext in ipairs(raw) do
-    local tag = self.text_content.extmark_ids_to_tag[ext[1]]
-    if tag then
-      local extmark = Extmark._from_raw(self.bufnr, ext[1], ext[2], ext[3], ext[4])
-      local new_text = extmark:_text()
-      if tag.curr_text ~= new_text then
-        local mismatch = { extmark = extmark, tag = tag, text = new_text }
-        table.insert(tag.readonly and locked or editable, mismatch)
-      end
+    const tag = self.text_content.extmark_ids_to_tag[ext[1]]
+    if not tag then continue end
+
+    const extmark = Extmark._from_raw(self.bufnr, ext[1], ext[2], ext[3], ext[4])
+    const new_text = extmark:_text()
+    if tag.curr_text ~= new_text then
+      const mismatch = { extmark = extmark, tag = tag, text = new_text }
+      table.insert(tag.readonly ? locked : editable, mismatch)
     end
   end
   return editable, locked
@@ -2584,7 +2584,7 @@ end
 --- @field last_main_seq integer Main `seq_cur` as of the last mirror/replay
 --- @field entry_open boolean Whether the probe tip matches the main's current entry
 --- @field private _tip_cache? {[string]: string} Last written tip states; see _texts()
-local Probe = {}
+const Probe = {}
 Probe.__index = Probe
 
 --- The probe buffer's one line: each region's id and text.
@@ -2599,7 +2599,7 @@ Probe.__index = Probe
 function Probe:_mint(taken, tip)
   local id = 'r' .. self.id_seq
   while taken[id] or self.birth[id] or tip[id] do
-    self.id_seq = self.id_seq + 1
+    self.id_seq += 1
     id = 'r' .. self.id_seq
   end
   return id
@@ -2614,7 +2614,7 @@ function Probe:_texts()
   if self._tip_cache then return self._tip_cache end
   -- A fresh buffer holds one empty line (not zero lines); treat both that
   -- and a truly empty read as an empty store.
-  local line = vim.api.nvim_buf_get_lines(self.bufnr, 0, 1, false)[1] or ''
+  const line = vim.api.nvim_buf_get_lines(self.bufnr, 0, 1, false)[1] or ''
   if line == '' then return {} end
   return vim.json.decode(line) --[[@as morph.probe.States]]
 end
@@ -2645,13 +2645,13 @@ end
 --- @param tags morph.Tag[] Region tags, in render order
 --- @return morph.Probe
 function Probe.new(tags)
-  local bufnr = vim.api.nvim_create_buf(false, true)
+  const bufnr = vim.api.nvim_create_buf(false, true)
   vim.bo[bufnr].buftype = 'nofile'
   vim.bo[bufnr].bufhidden = 'hide'
   vim.bo[bufnr].swapfile = false
   vim.bo[bufnr].buflisted = false
 
-  local self = setmetatable({
+  const self = setmetatable({
     bufnr = bufnr,
     regions = {},
     birth = {},
@@ -2664,7 +2664,7 @@ function Probe.new(tags)
   -- differs, so mirror writes it.
   self:sync(tags)
   -- Without undo levels, the write clears the history, so undo stops here.
-  local undolevels = vim.bo[bufnr].undolevels
+  const undolevels = vim.bo[bufnr].undolevels
   vim.bo[bufnr].undolevels = -1
   self:mirror(0)
   vim.bo[bufnr].undolevels = undolevels
@@ -2689,31 +2689,31 @@ end
 --- disappears needs no handling -- its history simply stops being referenced.
 --- @param tags morph.Tag[] Region tags, in render order
 function Probe:sync(tags)
-  local tip = self:_texts()
-  local id_by_stamp = {} --- @type {[string]: string}
+  const tip = self:_texts()
+  const id_by_stamp = {} --- @type {[string]: string}
   for _, rec in ipairs(self.regions) do
     if rec.stamp then id_by_stamp[rec.stamp] = rec.id end
   end
-  local prev_regions = self.regions
-  local id_by_declared = {} --- @type {[string]: string}
+  const prev_regions = self.regions
+  const id_by_declared = {} --- @type {[string]: string}
   for _, rec in ipairs(prev_regions) do
     if rec.declared then id_by_declared[rec.declared] = rec.id end
   end
 
-  local taken = {} --- @type {[string]: boolean}
-  local regions = {} --- @type morph.probe.Region[]
+  const taken = {} --- @type {[string]: boolean}
+  const regions = {} --- @type morph.probe.Region[]
   for i, tag in ipairs(tags) do
-    local text = tag.curr_text or ''
+    const text = tag.curr_text or ''
     local id
-    local declared = tag.attributes.id
+    const declared = tag.attributes.id
     if declared then
       id = id_by_declared[declared]
       if not id and not self.birth[declared] then id = declared end
     elseif tag.stamp then
-      local prev_id = id_by_stamp[tag.stamp]
+      const prev_id = id_by_stamp[tag.stamp]
       if prev_id and tip[prev_id] == text then id = prev_id end
     else
-      local prev = prev_regions[i]
+      const prev = prev_regions[i]
       if prev and tip[prev.id] == text then id = prev.id end
     end
     if not id then id = self:_mint(taken, tip) end
@@ -2731,12 +2731,12 @@ end
 --- mirror batch), join otherwise.
 --- @param main_seq integer The main buffer's current `seq_cur`
 function Probe:mirror(main_seq)
-  local fresh = main_seq ~= self.last_main_seq
-  local stored = self:_texts()
-  local states = {} --- @type {[string]: string}
+  const fresh = main_seq ~= self.last_main_seq
+  const stored = self:_texts()
+  const states = {} --- @type {[string]: string}
   local differs = false
   for _, rec in ipairs(self.regions) do
-    local text = rec.tag.curr_text or ''
+    const text = rec.tag.curr_text or ''
     states[rec.id] = text
     if stored[rec.id] ~= text then differs = true end
   end
@@ -2753,7 +2753,7 @@ end
 --- @param command vim.api.keyset.cmd
 --- @return {[string]: string}? states nil when the probe did not move
 function Probe:replay(command)
-  local before = undotree(self.bufnr).seq_cur
+  const before = undotree(self.bufnr).seq_cur
   -- Silent, because Neovim's messages would describe this hidden buffer.
   command.mods = { silent = true, emsg_silent = true }
   vim.api.nvim_buf_call(self.bufnr, function()
@@ -2773,7 +2773,7 @@ function Probe:replay(command)
 end
 
 --- Ex-commands that move the undo pointer.
-local TRAVERSALS = { undo = true, redo = true, earlier = true, later = true }
+const TRAVERSALS = { undo = true, redo = true, earlier = true, later = true }
 
 --- @private
 --- Install buffer-local mappings that reroute traversal keys through the probe:
@@ -2781,13 +2781,13 @@ local TRAVERSALS = { undo = true, redo = true, earlier = true, later = true }
 --- back rather than traversing the main buffer's chrome-contaminated tree.
 --- Called after `restore_buffer_keymaps`, which wipes buffer keymaps each render.
 function Morph:_install_probe_keymaps()
-  local opts = { buffer = self.bufnr, nowait = true, silent = true } --[[@as vim.keymap.set.Opts]]
+  const opts = { buffer = self.bufnr, nowait = true, silent = true } --[[@as vim.keymap.set.Opts]]
   for _, lhs in ipairs { 'u', '<C-r>', 'g-', 'g+' } do
-    local keys = vim.keycode(lhs)
+    const keys = vim.keycode(lhs)
     vim.keymap.set(
       'n',
       lhs,
-      function()
+      || -> do
         self:_probe_traverse { cmd = 'normal', bang = true, args = { vim.v.count1 .. keys } }
       end,
       opts
@@ -2811,14 +2811,14 @@ function Morph:_install_probe_cmdline()
     callback = function()
       -- Only act while this instance's buffer is current and a probe exists.
       if vim.api.nvim_get_current_buf() ~= self.bufnr or not self.probe then return end
-      local ok, parsed = pcall(vim.api.nvim_parse_cmd, vim.fn.getcmdline(), {})
+      const ok, parsed = pcall(vim.api.nvim_parse_cmd, vim.fn.getcmdline(), {})
       if not ok or not TRAVERSALS[parsed.cmd] then return end
 
       -- Neutralize the pending command so Neovim's own traversal never runs
       -- (rewriting the command line shadows the builtin), then run it in the
       -- probe once the command line has closed.
       pcall(vim.fn.setcmdline, 'echo ""')
-      vim.schedule(function()
+      vim.schedule(|| -> do
         self:_probe_traverse(parsed --[[@as vim.api.keyset.cmd]])
       end)
     end,
@@ -2836,19 +2836,19 @@ end
 --- and any chrome embedding the region text re-renders to match.
 --- @param command vim.api.keyset.cmd
 function Morph:_probe_traverse(command)
-  local probe = self.probe
+  const probe = self.probe
   if not probe then return end
-  local states = probe:replay(command)
+  const states = probe:replay(command)
   if not states then return end
 
   -- Determine which regions actually changed, then apply them under `changing`
   -- so the guard treats the write as morph's own render.
-  local changed = {} --- @type { tag: morph.Tag, text: string }[]
+  const changed = {} --- @type { tag: morph.Tag, text: string }[]
   for _, rec in ipairs(probe.regions) do
-    local extmark = self:_region_extmark(rec.tag)
+    const extmark = self:_region_extmark(rec.tag)
     -- Entries that predate a region's id have nothing to say about it; the id's
     -- birth text is the deepest state undo reaches for the region.
-    local target = states[rec.id] or probe.birth[rec.id]
+    const target = states[rec.id] or probe.birth[rec.id]
     if extmark and target and extmark:_text() ~= target then
       table.insert(changed, { tag = rec.tag, text = target })
     end
@@ -2857,7 +2857,7 @@ function Morph:_probe_traverse(command)
 
   self.changing = true
   for _, change in ipairs(changed) do
-    local extmark = self:_region_extmark(change.tag)
+    const extmark = self:_region_extmark(change.tag)
     -- An earlier write in this batch may have restored this region's text
     -- already: a containing region's snapshot embeds its children's text, so
     -- once the child is written the parent matches too. Writing anyway would
@@ -2882,7 +2882,7 @@ end
 --- instead of mutating extmark spans mid-dispatch (see fire_tag_on_change).
 --- @param fn fun()
 function Morph:_with_textlock(fn)
-  local prev_textlock = self.textlock
+  const prev_textlock = self.textlock
   self.textlock = true
   fn()
   self.textlock = prev_textlock
@@ -2893,7 +2893,7 @@ end
 --- @param tag morph.Tag
 --- @return morph.Extmark?
 function Morph:_region_extmark(tag)
-  local id = self.text_content.tags_to_extmark_ids[tag]
+  const id = self.text_content.tags_to_extmark_ids[tag]
   return id and Extmark.by_id(self.bufnr, self.ns, id)
 end
 
@@ -2905,9 +2905,9 @@ end
 --- @param tag morph.Tag
 --- @param text string
 function Morph:_write_region_text(tag, text)
-  local extmark = self:_region_extmark(tag)
+  const extmark = self:_region_extmark(tag)
   if not extmark then return end
-  local lines = vim.split(text, '\n', { plain = true })
+  const lines = vim.split(text, '\n', { plain = true })
   vim.api.nvim_buf_set_text(
     self.bufnr,
     extmark.start[1],
@@ -2916,7 +2916,7 @@ function Morph:_write_region_text(tag, text)
     extmark.stop[2],
     lines
   )
-  local end_row = extmark.start[1] + #lines - 1
+  const end_row = extmark.start[1] + #lines - 1
   local end_col = #assert(lines[#lines])
   if #lines == 1 then end_col = extmark.start[2] + end_col end
   -- Re-place through the shared extmark builder so gravity semantics stay
@@ -2992,7 +2992,7 @@ end
 Morph.ErrorBoundary = function(ctx)
   ctx.name = 'ErrorBoundary'
   if ctx.phase == 'mount' then ctx.state = { has_error = false, error = nil } end
-  local state = assert(ctx.state)
+  const state = assert(ctx.state)
 
   if state.has_error and ctx.phase == 'update' then
     state.has_error = false
@@ -3021,8 +3021,8 @@ function Morph.Portal(ctx)
   local function mount_into(bufnr)
     -- Forward the enclosing renderer's options, so that a locked-by-default app
     -- stays locked inside portals, and its keys wait there as they do outside.
-    local outer = ctx.document
-    local document =
+    const outer = ctx.document
+    const document =
       Morph.new(bufnr, outer and { readonly = outer.readonly_default, nowait = outer.nowait })
     ctx.state = { document = document, update = nil }
 
@@ -3046,7 +3046,7 @@ function Morph.Portal(ctx)
     return nil
   end
 
-  local portal_state = assert(ctx.state)
+  const portal_state = assert(ctx.state)
   if ctx.phase == 'unmount' then
     -- Release the inner document. Content stays in the portal buffer; a fresh
     -- Morph.new(bufnr) + mount is legal on re-mount because unmount cleared the
@@ -3103,7 +3103,7 @@ function Morph.Slot(ctx)
 
   --- @return string
   local function get()
-    local state = assert(ctx.state)
+    const state = assert(ctx.state)
     local text = state.text
     -- What the user types between `set` and the render changes `state.text`, so
     -- a change waits and runs on the text at that time.
@@ -3118,7 +3118,7 @@ function Morph.Slot(ctx)
   end
 
   if ctx.phase == 'mount' then
-    slot_seq = slot_seq + 1
+    slot_seq += 1
     ctx.state = {
       id = 'morph-slot-' .. tostring(slot_seq),
       text = ctx.props.initial or '',
@@ -3139,7 +3139,7 @@ function Morph.Slot(ctx)
     end
   end
 
-  local state = assert(ctx.state)
+  const state = assert(ctx.state)
   state.text, state.pending = get(), {}
   return h('text', {
     id = state.id,
@@ -3166,7 +3166,7 @@ end
 --- @param callback fun()
 local function restore_mode_and_wait(target_mode, callback)
   --- @type string
-  local current_mode = vim.fn.mode():sub(1, 1)
+  const current_mode = vim.fn.mode():sub(1, 1)
   -- Only normal and insert have a command that enters them, so any other
   -- target proceeds at once. That check must come before the fallback timer is
   -- armed, or the timer fires the callback a second time 500ms later.
@@ -3175,14 +3175,14 @@ local function restore_mode_and_wait(target_mode, callback)
     return
   end
 
-  local mode_pattern = current_mode .. ':' .. target_mode
+  const mode_pattern = current_mode .. ':' .. target_mode
   local mode_changed_id
   -- Defer the callback onto a clean event-loop tick so it runs OUTSIDE the
   -- ModeChanged autocmd: a nested action (e.g. on_closed opening another float
   -- that startinserts) would otherwise run while the mode transition is still
   -- on the autocmd stack, and its startinsert would not stick.
   local function schedule_callback() vim.schedule(callback) end
-  local fallback_timer = vim.defer_fn(function()
+  const fallback_timer = vim.defer_fn(function()
     -- mode_changed_id reads as nil here because the closure may run before the
     -- autocmd below is created; the pcall swallows that (and any close race).
     pcall(vim.api.nvim_del_autocmd, mode_changed_id --[[@as integer]])
@@ -3236,15 +3236,15 @@ end
 
 --- @param ctx morph.Ctx<components.FloatingWindowProps, components.FloatingWindowState>
 function Morph.FloatingWindow(ctx)
-  local open = ctx.props.open
+  const open = ctx.props.open
 
   if ctx.phase == 'mount' then
     -- Create autocmd to refresh on window resize
-    local autocmd_id = vim.api.nvim_create_autocmd('VimResized', {
-      callback = vim.schedule_wrap(function() ctx:refresh() end),
+    const autocmd_id = vim.api.nvim_create_autocmd('VimResized', {
+      callback = vim.schedule_wrap(|| -> do ctx:refresh() end),
     })
 
-    local bufnr = vim.api.nvim_create_buf(false, true)
+    const bufnr = vim.api.nvim_create_buf(false, true)
     ctx.state = {
       bufnr = bufnr,
       winnr = nil,
@@ -3259,12 +3259,12 @@ function Morph.FloatingWindow(ctx)
   end
 
   --- @type components.FloatingWindowState
-  local state = assert(ctx.state)
+  const state = assert(ctx.state)
   local config = ctx.props.config
   if type(config) == 'function' then config = config() end
   -- Capture the previous render's values, then store this render's, so the
   -- transition branches below compare against what the user last saw.
-  local prev_open, prev_config = state.prev_open, state.prev_config
+  const prev_open, prev_config = state.prev_open, state.prev_config
   state.prev_open, state.prev_config = open, config
 
   --- Shared open→closed teardown for both the prop-driven close transition and
@@ -3273,20 +3273,20 @@ function Morph.FloatingWindow(ctx)
   --- focus back. On unmount also tears down the resize autocmd and float buffer.
   --- on_closed fires only for a real transition (prev_open true).
   local function close_transition()
-    local is_unmount = ctx.phase == 'unmount'
-    local focused = state.winnr ~= nil
+    const is_unmount = ctx.phase == 'unmount'
+    const focused = state.winnr ~= nil
       and vim.api.nvim_win_is_valid(state.winnr)
       and vim.api.nvim_get_current_win() == state.winnr
-    local prev_winnr = state.prev_winnr
-    local prev_cursor = state.prev_cursor
-    local prev_mode = state.prev_mode
+    const prev_winnr = state.prev_winnr
+    const prev_cursor = state.prev_cursor
+    const prev_mode = state.prev_mode
 
     --- @param restore_focus boolean
     local function work(restore_focus)
       if is_unmount and state.autocmd_id then pcall(vim.api.nvim_del_autocmd, state.autocmd_id) end
       -- Forget the window before closing it, so the WinClosed watcher sees a
       -- close that morph made and does not report it as the user's.
-      local winnr = state.winnr
+      const winnr = state.winnr
       state.winnr = nil
       if winnr and vim.api.nvim_win_is_valid(winnr) then vim.api.nvim_win_close(winnr, true) end
       if is_unmount and vim.api.nvim_buf_is_valid(state.bufnr) then
@@ -3301,7 +3301,7 @@ function Morph.FloatingWindow(ctx)
 
     local function run()
       if focused and prev_mode then
-        restore_mode_and_wait(prev_mode, function() work(true) end)
+        restore_mode_and_wait(prev_mode, || -> do work(true) end)
       else
         work(false)
       end
@@ -3333,8 +3333,8 @@ function Morph.FloatingWindow(ctx)
         state.prev_mode = vim.fn.mode():sub(1, 1)
       end
 
-      local enter = config.focusable ~= false
-      local winnr = vim.api.nvim_open_win(state.bufnr, enter, config)
+      const enter = config.focusable ~= false
+      const winnr = vim.api.nvim_open_win(state.bufnr, enter, config)
       state.winnr = winnr
       -- The user can close the float behind the app's back (:q, or wiping its
       -- buffer). The app still says open, so report the close the way an
@@ -3360,7 +3360,7 @@ function Morph.FloatingWindow(ctx)
         ctx:do_after_render(function()
           -- document is set by the Portal child's on_buf_create during this
           -- same render, which always precedes do_after_render callbacks.
-          local on_win_create = assert(ctx.props.on_win_create)
+          const on_win_create = assert(ctx.props.on_win_create)
           on_win_create(
             state.winnr --[[@as integer]],
             state.bufnr,
@@ -3402,10 +3402,10 @@ end
 -- Img Component
 --------------------------------------------------------------------------------
 
-local img = require 'morph.vendor.img'
+const img = require 'morph.vendor.img'
 
 --- @diagnostic disable-next-line: shared-name
-local IMG_OVERLAY_NS = vim.api.nvim_create_namespace 'morph.img'
+const IMG_OVERLAY_NS = vim.api.nvim_create_namespace 'morph.img'
 
 --- @class morph.ImgProps
 --- @field png? string PNG bytes, e.g. from vim.fn.readblob.
@@ -3448,7 +3448,7 @@ end
 --- @param state morph.ImgState
 --- @param bufnr integer
 local function img_clear_overlays(state, bufnr)
-  local overlays = state.overlays
+  const overlays = state.overlays
   state.overlays = {}
   if not vim.api.nvim_buf_is_valid(bufnr) then return end
   for _, id in ipairs(overlays) do
@@ -3478,7 +3478,7 @@ end
 --- @return img.Source?
 --- @return string? err
 local function img_resolve_source(props)
-  local ok, source = pcall(img_source, props)
+  const ok, source = pcall(img_source, props)
   if not ok then return nil, tostring(source) end
   return source
 end
@@ -3513,13 +3513,13 @@ end
 local function img_draw_placeholders(state, bufnr, image, anchor_row, anchor_col)
   img_clear_overlays(state, bufnr)
   vim.api.nvim_set_hl(0, state.id, { fg = image.fg })
-  local line_count = vim.api.nvim_buf_line_count(bufnr)
+  const line_count = vim.api.nvim_buf_line_count(bufnr)
   for row, placeholders in ipairs(image:lines()) do
-    local line_nr = anchor_row + row - 1
+    const line_nr = anchor_row + row - 1
     if line_nr >= line_count then return end
-    local line = assert(vim.api.nvim_buf_get_lines(bufnr, line_nr, line_nr + 1, true)[1])
-    local col, pad = img_overlay_start(line, anchor_col)
-    local mark = vim.api.nvim_buf_set_extmark(bufnr, IMG_OVERLAY_NS, line_nr, col, {
+    const line = assert(vim.api.nvim_buf_get_lines(bufnr, line_nr, line_nr + 1, true)[1])
+    const col, pad = img_overlay_start(line, anchor_col)
+    const mark = vim.api.nvim_buf_set_extmark(bufnr, IMG_OVERLAY_NS, line_nr, col, {
       virt_text = { { pad .. placeholders, state.id } },
       virt_text_pos = 'overlay',
     })
@@ -3529,13 +3529,13 @@ end
 
 --- @param ctx morph.Ctx<morph.ImgProps, morph.ImgState>
 function Morph.Img(ctx)
-  local document = assert(ctx.document)
-  local named = vim.tbl_count { ctx.props.png, ctx.props.rgba, ctx.props.src }
+  const document = assert(ctx.document)
+  const named = vim.tbl_count { ctx.props.png, ctx.props.rgba, ctx.props.src }
   if named > 1 then error('Morph.Img: pass only one of png, rgba and src', 0) end
 
   if ctx.phase == 'mount' then
-    img_seq = img_seq + 1
-    local available = img.available()
+    img_seq += 1
+    const available = img.available()
     ctx.state = {
       available = available,
       placeholders = available and img.placeholders(),
@@ -3545,11 +3545,11 @@ function Morph.Img(ctx)
       -- an image's own size is measured in. A colorscheme change clears the
       -- highlight whose color names a virtual image.
       rerender = vim.api.nvim_create_autocmd({ 'VimResized', 'ColorScheme' }, {
-        callback = vim.schedule_wrap(function() ctx:refresh() end),
+        callback = vim.schedule_wrap(|| -> do ctx:refresh() end),
       }),
     }
   end
-  local state = assert(ctx.state)
+  const state = assert(ctx.state)
 
   if ctx.phase == 'unmount' then
     vim.api.nvim_del_autocmd(state.rerender)
@@ -3566,20 +3566,20 @@ function Morph.Img(ctx)
   if not source then
     img_drop_buffer(state)
     img_drop_virtual(state, document.bufnr)
-    local alt = ctx.props.alt or err or 'Could not display image'
+    const alt = ctx.props.alt or err or 'Could not display image'
     return { h('text', { hl = ctx.props.hl or 'Comment' }, alt) }
   end
 
   -- A size left out is the image's own, so each image pixel lands on one
   -- screen pixel.
-  local cell_w, cell_h = img.cell_size()
-  local width = ctx.props.width or math.ceil(source.width / cell_w)
-  local height = ctx.props.height or math.ceil(source.height / cell_h)
+  const cell_w, cell_h = img.cell_size()
+  const width = ctx.props.width or math.ceil(source.width / cell_w)
+  const height = ctx.props.height or math.ceil(source.height / cell_h)
 
   if img_virtual_usable(state, width, height) then
     img_drop_buffer(state)
     ctx:do_after_render(function()
-      local element = document:get_element_by_id(state.id)
+      const element = document:get_element_by_id(state.id)
       if not element then return end
       local image = state.virtual_image
       if image then
@@ -3598,11 +3598,11 @@ function Morph.Img(ctx)
     end)
   else
     img_drop_virtual(state, document.bufnr)
-    local image = state.buffer_image or img.buffer { bufnr = document.bufnr }
+    const image = state.buffer_image or img.buffer { bufnr = document.bufnr }
     state.buffer_image = image
-    local zindex = ctx.props.zindex or 0
+    const zindex = ctx.props.zindex or 0
     ctx:do_after_render(function()
-      local element = document:get_element_by_id(state.id)
+      const element = document:get_element_by_id(state.id)
       if not element then return end
       image:update {
         src = source,
@@ -3614,8 +3614,8 @@ function Morph.Img(ctx)
     end)
   end
 
-  local reserved = ctx.props.reserve == false and ''
-    or (string.rep(' ', width) .. '\n'):rep(height):sub(1, -2)
+  const reserved =
+    ctx.props.reserve == false ? '' : (string.rep(' ', width) .. '\n'):rep(height):sub(1, -2)
   return { h('text', { readonly = true, id = state.id }, reserved) }
 end
 

@@ -42,8 +42,8 @@ jobs:
         run: |
           mise install
 
-      # This fails when a tracked file no longer matches the lock.
-      - name: Check vendored files
+      # Git ignores what nvl makes. This makes it again, and fails when it does not match the lock.
+      - name: Restore vendored and generated files
         run: nvl install --frozen
 
       - name: Check Lua formatting

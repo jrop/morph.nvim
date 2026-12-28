@@ -1,5 +1,5 @@
-local Morph = require 'morph'
-local h = Morph.h
+const Morph = require 'morph'
+const h = Morph.h
 
 -- Share the Table component with examples/_shared.lua. Load it by path rather
 -- than through `require`: a session may replace `package.loaders`, which makes
@@ -11,9 +11,9 @@ local source = debug.getinfo(1, 'S').source
 -- pass the path bare; stripping it unconditionally would eat the leading `/`.
 if source:sub(1, 1) == '@' then source = source:sub(2) end
 --- @type { Table: fun(ctx: morph.Ctx<{ cells: morph.Tree[][] }, {}>): morph.Tree }
-local Shared = dofile(vim.fs.joinpath(vim.fs.dirname(source), '_shared.lua'))
+const Shared = dofile(vim.fs.joinpath(vim.fs.dirname(source), '_shared.lua'))
 
-local H = {}
+const H = {}
 
 --------------------------------------------------------------------------------
 -- Types
@@ -22,9 +22,9 @@ local H = {}
 --- @param ctx morph.Ctx<{ users: { first_name: string, last_name: string, email: string, username: string }[] }, { filter: string }>
 local function Users(ctx)
   if ctx.phase == 'mount' then ctx.state = { filter = '' } end
-  local state = assert(ctx.state)
+  const state = assert(ctx.state)
 
-  local table_cells = {}
+  const table_cells = {}
 
   -- Header row
   table.insert(table_cells, {
@@ -36,28 +36,28 @@ local function Users(ctx)
 
   -- Data rows
   for _, item in ipairs(ctx.props.users) do
-    local passes_filter = state.filter == ''
+    const passes_filter = state.filter == ''
       or item.first_name:find(state.filter, 1, true) ~= nil
       or item.last_name:find(state.filter, 1, true) ~= nil
       or item.email:find(state.filter, 1, true) ~= nil
       or item.username:find(state.filter, 1, true) ~= nil
-    if passes_filter then
-      local props = {
-        nmap = {
-          ['<Leader>x'] = function()
-            state.filter = 'william'
-            ctx:update(state)
-            return ''
-          end,
-        },
-      }
-      table.insert(table_cells, {
-        h.Text(props, item.first_name),
-        h.Text(props, item.last_name),
-        h.String(props, item.email),
-        h.String(props, item.username),
-      })
-    end
+    if not passes_filter then continue end
+
+    const props = {
+      nmap = {
+        ['<Leader>x'] = function()
+          state.filter = 'william'
+          ctx:update(state)
+          return ''
+        end,
+      },
+    }
+    table.insert(table_cells, {
+      h.Text(props, item.first_name),
+      h.Text(props, item.last_name),
+      h.String(props, item.email),
+      h.String(props, item.username),
+    })
   end
 
   return {
@@ -103,7 +103,7 @@ local function generate_users(n)
   -- math.randomseed(os.time())
 
   --- @type string[]
-  local first_names = {
+  const first_names = {
     'James',
     'Mary',
     'John',
@@ -147,7 +147,7 @@ local function generate_users(n)
   }
 
   --- @type string[]
-  local last_names = {
+  const last_names = {
     'Smith',
     'Johnson',
     'Williams',
@@ -182,7 +182,7 @@ local function generate_users(n)
   }
 
   --- @type string[]
-  local domains = {
+  const domains = {
     'gmail.com',
     'yahoo.com',
     'outlook.com',
@@ -195,16 +195,16 @@ local function generate_users(n)
     'email.org',
   }
 
-  local users = {}
+  const users = {}
 
   for _i = 1, n do
-    local first = first_names[math.random(#first_names)] --[[@as string]]
-    local last = last_names[math.random(#last_names)] --[[@as string]]
-    local domain = domains[math.random(#domains)] --[[@as string]]
+    const first = first_names[math.random(#first_names)] --[[@as string]]
+    const last = last_names[math.random(#last_names)] --[[@as string]]
+    const domain = domains[math.random(#domains)] --[[@as string]]
 
     -- Generate varied username patterns
     local username
-    local pattern = math.random(6)
+    const pattern = math.random(6)
 
     if pattern == 1 then
       username = first:lower() .. '_' .. last:lower()
@@ -221,7 +221,7 @@ local function generate_users(n)
     end
 
     -- 40% chance to append random number for realism
-    if math.random() <= 0.4 then username = username .. tostring(math.random(1, 999)) end
+    if math.random() <= 0.4 then username ..= tostring(math.random(1, 999)) end
 
     table.insert(users, {
       first_name = first,

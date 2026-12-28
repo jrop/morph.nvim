@@ -30,38 +30,38 @@ still works, which is the point of the placeholder.
 --- this file reliably; `<sfile>` does not survive `:luafile` and would resolve
 --- to "command line" instead.
 local function example_dir()
-  local info = debug.getinfo(1, 'S')
-  local source = (info and info.source or ''):gsub('^@', '')
+  const info = debug.getinfo(1, 'S')
+  const source = (info?.source or ''):gsub('^@', '')
   return vim.fs.dirname(vim.fs.normalize(vim.fn.fnamemodify(source, ':p')))
 end
-local EXAMPLE_DIR = example_dir()
+const EXAMPLE_DIR = example_dir()
 
 vim.o.rtp = ('%s,%s'):format(vim.fs.dirname(EXAMPLE_DIR), vim.o.rtp)
 
 package.loaded.morph = nil
-local Morph = require 'morph'
-local h = Morph.h
+const Morph = require 'morph'
+const h = Morph.h
 
 --- The banner lives at the repo root, one level up from this file. Reading the
 --- README to find it keeps the example honest about which image it is showing:
 --- a renamed banner is followed rather than silently replaced by a stale file.
 --- @return string? banner_path
 local function banner_path()
-  local root = vim.fs.dirname(EXAMPLE_DIR)
-  local readme = vim.fs.joinpath(root, 'README.md')
+  const root = vim.fs.dirname(EXAMPLE_DIR)
+  const readme = vim.fs.joinpath(root, 'README.md')
   if not vim.uv.fs_stat(readme) then return nil end
 
-  local line = vim.iter(io.lines(readme)):find(function(l) return l and l:match '^!%[' end)
-  local base = line and line:match '^!%[[^%]]*%]%(%./?(.-)%)'
+  const line = vim.iter(io.lines(readme)):find(l -> l?.:match '^!%[')
+  const base = line?.:match '^!%[[^%]]*%]%(%./?(.-)%)'
   if not base then return nil end
 
-  local path = vim.fs.joinpath(root, base)
-  return vim.uv.fs_stat(path) and path or nil
+  const path = vim.fs.joinpath(root, base)
+  return vim.uv.fs_stat(path) ? path : nil
 end
 
 --- The PNG magic number, used to skip conversion when the banner is already a
 --- PNG (which it need not be; the README's happens to be a JPEG).
-local PNG_MAGIC = '\137PNG\r\n\26\n'
+const PNG_MAGIC = '\137PNG\r\n\26\n'
 
 --- Command lines that convert an arbitrary image to PNG bytes on stdout, in
 --- preference order. Each is tried only if its executable exists; the first one
@@ -69,16 +69,16 @@ local PNG_MAGIC = '\137PNG\r\n\26\n'
 --- @param src string
 --- @return string[][]?
 local function converter_commands(src)
-  local candidates = {
+  const candidates = {
     { 'magick', src, '-strip', 'png:-' },
     { 'convert', src, '-strip', 'png:-' },
     { 'ffmpeg', '-v', 'quiet', '-i', src, '-f', 'image2pipe', '-vcodec', 'png', '-' },
   }
-  local runnable = {}
+  const runnable = {}
   for _, cmd in ipairs(candidates) do
     if vim.fn.executable(cmd[1]) == 1 then table.insert(runnable, cmd) end
   end
-  return #runnable > 0 and runnable or nil
+  return #runnable > 0 ? runnable : nil
 end
 
 --- Read the banner as PNG bytes, converting in memory when it is not already a
@@ -89,17 +89,17 @@ end
 --- @return string? bytes
 --- @return string? err
 local function banner_png(src)
-  local f = io.open(src, 'rb')
+  const f = io.open(src, 'rb')
   if not f then return nil, 'could not open ' .. src end
-  local head = f:read(8) or ''
+  const head = f:read(8) or ''
   f:close()
   if head == PNG_MAGIC then return vim.fn.readblob(src) end
 
-  local commands = converter_commands(src)
+  const commands = converter_commands(src)
   if not commands then return nil, 'no image converter found (tried magick, convert, ffmpeg)' end
 
   for _, cmd in ipairs(commands) do
-    local result = vim.system(cmd, { text = false }):wait()
+    const result = vim.system(cmd, { text = false }):wait()
     if result.code == 0 and result.stdout and result.stdout ~= '' then return result.stdout end
   end
   return nil, 'could not convert ' .. vim.fs.basename(src) .. ' to PNG'
@@ -112,7 +112,7 @@ local function App(ctx)
   -- the banner on every keystroke would stall the UI on the sync conversion.
   -- This is lifecycle state, not a cross-mount cache.
   if ctx.phase == 'mount' then
-    local src = banner_path()
+    const src = banner_path()
     local bytes, err
     if src then
       bytes, err = banner_png(src)
@@ -121,12 +121,12 @@ local function App(ctx)
     end
     ctx.state = { count = 0, bytes = bytes, err = err }
   end
-  local state = assert(ctx.state)
+  const state = assert(ctx.state)
 
   -- The banner is 1080x675 (16:10). A terminal cell is roughly twice as tall as
   -- it is wide, so 40 columns of width boxes the banner nicely and the terminal
   -- letterboxes whatever aspect does not divide evenly.
-  local width, height = 40, 14
+  const width, height = 40, 14
 
   return {
     h['RenderMarkdownH1']({}, '# morph.nvim'),
@@ -134,12 +134,14 @@ local function App(ctx)
 
     ('...\n'):rep(state.count),
 
-    state.bytes and h(Morph.Img, {
-      png = state.bytes,
-      width = width,
-      height = height,
-      alt = 'Could not display image',
-    }) or h.Comment({}, 'Could not display image: ' .. tostring(state.err)),
+    state.bytes
+      ? h(Morph.Img, {
+        png = state.bytes,
+        width = width,
+        height = height,
+        alt = 'Could not display image',
+      })
+      : h.Comment({}, 'Could not display image: ' .. tostring(state.err)),
     '\n\n',
 
     -- Decrement:
@@ -157,7 +159,7 @@ local function App(ctx)
     h.DiffAdd({
       nmap = {
         ['<CR>'] = function()
-          state.count = state.count + 1
+          state.count += 1
           ctx:refresh()
           return ''
         end,

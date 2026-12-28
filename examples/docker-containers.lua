@@ -1,5 +1,5 @@
-local Morph = require 'morph'
-local h = Morph.h
+const Morph = require 'morph'
+const h = Morph.h
 
 -- Share the Table component with examples/_shared.lua. Load it by path rather
 -- than through `require`: a session may replace `package.loaders`, which makes
@@ -11,7 +11,7 @@ local source = debug.getinfo(1, 'S').source
 -- pass the path bare; stripping it unconditionally would eat the leading `/`.
 if source:sub(1, 1) == '@' then source = source:sub(2) end
 --- @type { Table: fun(ctx: morph.Ctx<{ cells: morph.Tree[][] }, {}>): morph.Tree }
-local Shared = dofile(vim.fs.joinpath(vim.fs.dirname(source), '_shared.lua'))
+const Shared = dofile(vim.fs.joinpath(vim.fs.dirname(source), '_shared.lua'))
 
 --------------------------------------------------------------------------------
 -- Types
@@ -50,14 +50,14 @@ end
 local function Help(ctx)
   if not ctx.props.show_help then return {} end
 
-  local help_table = {}
+  const help_table = {}
 
   table.insert(help_table, {
     h.Constant({}, 'KEY'),
     h.Constant({}, 'DESCRIPTION'),
   })
 
-  local keymaps = {
+  const keymaps = {
     { 'gi', 'Inspect container (JSON)' },
     { 'gl', 'View container logs' },
     { 'gx', 'Execute bash in container' },
@@ -90,9 +90,9 @@ end
 --- @param ctx morph.Ctx<{ loading: boolean, containers: morph.examples.DockerContainer[] }, { filter: string }>
 local function Containers(ctx)
   if ctx.phase == 'mount' then ctx.state = { filter = '' } end
-  local state = assert(ctx.state)
+  const state = assert(ctx.state)
 
-  local containers_table = {}
+  const containers_table = {}
 
   table.insert(containers_table, {
     h.Constant({}, 'NAME'),
@@ -103,7 +103,7 @@ local function Containers(ctx)
   })
 
   for _, container in ipairs(ctx.props.containers) do
-    local passes_filter = state.filter == ''
+    const passes_filter = state.filter == ''
       or container.name:find(state.filter, 1, true) ~= nil
       or container.image:find(state.filter, 1, true) ~= nil
       or container.id:find(state.filter, 1, true) ~= nil
@@ -114,19 +114,19 @@ local function Containers(ctx)
           nmap = {
             ['gi'] = function()
               vim.schedule(
-                function()
+                || -> do
                   show_term('docker inspect ' .. container.id .. ' | yq -Po yaml ".[0]"', 'L')
                 end
               )
               return ''
             end,
             ['gl'] = function()
-              vim.schedule(function() show_term('docker logs -f ' .. container.id, 'J') end)
+              vim.schedule(|| -> do show_term('docker logs -f ' .. container.id, 'J') end)
               return ''
             end,
             ['gx'] = function()
               vim.schedule(
-                function() show_term('docker exec -it ' .. container.id .. ' bash', 'J') end
+                || -> do show_term('docker exec -it ' .. container.id .. ' bash', 'J') end
               )
               return ''
             end,
@@ -137,14 +137,14 @@ local function Containers(ctx)
                 else
                   show_term('docker start ' .. container.id, 'J')
                 end
-                vim.defer_fn(function() vim.cmd 'normal! \\<Leader>r' end, 1000)
+                vim.defer_fn(|| -> do vim.cmd 'normal! \\<Leader>r' end, 1000)
               end)
               return ''
             end,
             ['gr'] = function()
               vim.schedule(function()
                 show_term('docker restart ' .. container.id, 'J')
-                vim.defer_fn(function() vim.cmd 'normal! \\<Leader>r' end, 1000)
+                vim.defer_fn(|| -> do vim.cmd 'normal! \\<Leader>r' end, 1000)
               end)
               return ''
             end,
@@ -152,7 +152,7 @@ local function Containers(ctx)
         }, container.name),
         h.String({}, container.image),
         h.Normal({}, container.id),
-        h[container.status:find 'Up' and 'DiagnosticOk' or 'DiagnosticError']({}, container.status),
+        h[container.status:find 'Up' ? 'DiagnosticOk' : 'DiagnosticError']({}, container.status),
         h.Comment({}, container.ports),
       })
     end
@@ -162,8 +162,8 @@ local function Containers(ctx)
     h['@markup.heading'](
       {},
       ('## Containers%s%s'):format(
-        #state.filter > 0 and ' (filter: ' .. state.filter .. ')' or '',
-        ctx.props.loading and '...' or ''
+        #state.filter > 0 ? ' (filter: ' .. state.filter .. ')' : '',
+        ctx.props.loading ? '...' : ''
       )
     ),
 
@@ -178,7 +178,7 @@ local function Containers(ctx)
     }, state.filter),
     ']',
 
-    ctx.props.containers and '\n\n' or '',
+    ctx.props.containers ? '\n\n' : '',
 
     h(Shared.Table, { cells = containers_table }),
   }
@@ -195,27 +195,24 @@ end
 local function App(ctx)
   --
   -- Helper: refresh_containers:
-  local refresh_containers = vim.schedule_wrap(function()
-    local state = assert(ctx.state)
+  const refresh_containers = vim.schedule_wrap(function()
+    const state = assert(ctx.state)
     state.loading = true
     ctx:update(state)
 
-    local cmd = { 'docker', 'ps', '--format', 'json', '--all' }
+    const cmd = { 'docker', 'ps', '--format', 'json', '--all' }
 
     vim.system(cmd, { text = true }, function(out)
       ---@type morph.examples.DockerContainer[]
-      local containers = {}
+      const containers = {}
 
       --- @type string[]
-      local lines = vim
-        .iter(vim.split(out.stdout or '', '\n'))
-        :filter(function(l) return l ~= '' end)
-        :totable()
+      const lines = vim.iter(vim.split(out.stdout or '', '\n')):filter(l -> l ~= ''):totable()
       for _, line in ipairs(lines) do
-        local raw_container = vim.json.decode(line) --[[@as table<string, string?>]]
+        const raw_container = vim.json.decode(line) --[[@as table<string, string?>]]
 
         ---@type morph.examples.DockerContainer
-        local container = {
+        const container = {
           id = raw_container.ID or '',
           name = raw_container.Names or '',
           image = raw_container.Image or '',
@@ -227,7 +224,7 @@ local function App(ctx)
         table.insert(containers, container)
       end
 
-      table.sort(containers, function(a, b) return a.name < b.name end)
+      table.sort(containers, |a, b| -> a.name < b.name)
 
       state.loading = false
       state.containers = containers
@@ -244,7 +241,7 @@ local function App(ctx)
     }
     refresh_containers()
   end
-  local state = assert(ctx.state)
+  const state = assert(ctx.state)
 
   return h('text', {
     -- Global maps:
