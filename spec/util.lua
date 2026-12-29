@@ -177,7 +177,8 @@ function M.await_guard(nv, ms)
     local done = nv:run(function(...)
       local cap = ... --- @type integer?
       local window_open = function()
-        local w = _G.m and _G.m.buf_watcher
+        local m = _G.m --[[@as morph.Morph?]]
+        local w = m and m.buf_watcher
         return (w and w.pending_edits or 0) > 0
       end
       vim.wait(cap or 50, function() return not window_open() end, 5)

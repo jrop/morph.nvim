@@ -609,7 +609,7 @@ describe('FloatingWindow mode restore on close', function()
       local function App(ctx)
         if ctx.phase == 'mount' then
           ctx.state = { open = false }
-          _G.app = ctx
+          _G.mode_app = ctx
         end
         return h(Morph.FloatingWindow, {
           open = ctx.state.open,
@@ -626,10 +626,10 @@ describe('FloatingWindow mode restore on close', function()
   end)
 
   local function open()
-    nv:run(function() _G.app:update { open = true } end)
+    nv:run(function() _G.mode_app:update { open = true } end)
   end
   local function close()
-    nv:run(function() _G.app:update { open = false } end)
+    nv:run(function() _G.mode_app:update { open = false } end)
   end
   local function mode()
     return nv:run(function() return vim.fn.mode() end)

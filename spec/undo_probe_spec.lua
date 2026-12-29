@@ -251,7 +251,7 @@ describe('region-aware undo', function()
       local function App(ctx)
         if ctx.phase == 'mount' then
           ctx.state = { filter = 'aaa', status = 'idle', tick = 0 }
-          _G.app_ctx = ctx
+          _G.tick_ctx = ctx
         end
         local state = _G.assert(ctx.state)
         return {
@@ -279,8 +279,8 @@ describe('region-aware undo', function()
       -- Chrome-only refresh: update non-edited state, keep the region text.
       _G.refresh = function()
         --- @type { filter: string, tick: integer }
-        local state = _G.assert(_G.app_ctx.state)
-        _G.app_ctx:update { filter = state.filter, status = 'working', tick = state.tick + 1 }
+        local state = _G.assert(_G.tick_ctx.state)
+        _G.tick_ctx:update { filter = state.filter, status = 'working', tick = state.tick + 1 }
       end
       util.cursor_to_extmark_start(_G.m, 'filter')
     end)
@@ -794,7 +794,9 @@ describe('region-aware undo', function()
     -- Dropping the probe must delete its buffer: the disengage path runs on
     -- every render that loses its holes, and an orphaned hidden buffer (with
     -- its undo tree) would leak one per render.
-    local deleted = nv:run(function() return not vim.api.nvim_buf_is_valid(_G.probe_buf) end)
+    local deleted = nv:run(
+      function() return not vim.api.nvim_buf_is_valid(_G.assert(_G.probe_buf)) end
+    )
     assert.equal(deleted, true)
 
     -- Traversal after the removal is a harmless no-op, not a crash.
