@@ -183,6 +183,10 @@ local function tree_kind(tree)
   error('unknown tree node type: ' .. type(tree))
 end
 
+--- Whether a node is what `h` returned: a tag, or a component's tag.
+--- @param node morph.Tree
+const is_tag = node -> type(node) == 'table' and node.kind == 'tag'
+
 --------------------------------------------------------------------------------
 -- h(): Hyperscript
 --------------------------------------------------------------------------------
@@ -535,7 +539,7 @@ end
 --- @generic TProps
 --- @generic TState
 --- @class morph.Ctx<TProps, TState>
---- @field bufnr integer
+--- @field bufnr? integer Nil, as `document` is, while `markup_to_lines` renders without a buffer.
 --- @field document? morph.Morph
 --- @field name string
 --- @field phase 'mount'|'update'|'unmount'
@@ -555,9 +559,7 @@ Ctx.__index = Ctx
 --- @param children morph.Tree
 function Ctx.new(bufnr, document, props, state, children)
   return setmetatable({
-    -- Nil only while markup renders without a buffer, where no component may
-    -- touch one.
-    bufnr = bufnr --[[@as integer]],
+    bufnr = bufnr,
     document = document,
     name = '',
     phase = 'mount',
@@ -574,7 +576,11 @@ end
 --- @param new_state TState
 function Ctx:update(new_state)
   self.state = new_state
+  self:refresh()
+end
 
+--- Re-render with the current state.
+function Ctx:refresh()
   -- Don't trigger re-render during mount (component is still being set up)
   if self.phase == 'mount' then return end
   if not self.on_change then return end
@@ -589,11 +595,6 @@ function Ctx:update(new_state)
   end
 end
 
---- Re-render with current state (convenience wrapper around update).
-function Ctx:refresh()
-  self:update(self.state --[[@as TState]])
-end
-
 --- Schedule a callback to run after the current render completes.
 --- Useful for focus management, scrolling, etc.
 --- @param fn function
@@ -601,15 +602,13 @@ function Ctx:do_after_render(fn)
   if self._register_after_render_callback then self._register_after_render_callback(fn) end
 end
 
---- @private
 --- Build the fallback tree for error display. Checks props.fallback first,
 --- then falls back to a default error UI.
+--- @param props morph.ErrorBoundaryProps
+--- @param render_error morph.RenderError
 --- @return morph.Tree
-function Ctx:build_error_fallback()
-  const boundary = self --[[@as unknown]]
-  --- @cast boundary morph.Ctx<morph.ErrorBoundaryProps, morph.ErrorBoundaryState>
-  const fallback = boundary.props.fallback
-  const render_error = assert(boundary.state).error --[[@as morph.RenderError]]
+local function build_error_fallback(props, render_error)
+  const fallback = props.fallback
   if type(fallback) == 'function' then return fallback(render_error) end
   if fallback ~= nil then return fallback end
 
@@ -649,6 +648,13 @@ function RenderError.new(message, component_name, phase, render_trace)
     phase = phase,
     render_trace = render_trace,
   }, RenderError)
+end
+
+--- @param value unknown
+--- @return morph.RenderError?
+local function as_render_error(value)
+  if getmetatable(value) ~= RenderError then return nil end
+  return value
 end
 
 --- @return string
@@ -811,37 +817,38 @@ end
 --- Unmount a tree, calling unmount lifecycle on all components (depth-first).
 --- @param old_tree morph.Tree
 function Reconciler:_unmount_tree(old_tree)
-  const node_type = tree_kind(old_tree)
+  if type(old_tree) ~= 'table' then return end
 
-  if node_type == 'array' then
-    const arr = old_tree --[[@as morph.Node[] ]]
-    for i = 1, table.maxn(arr) do
-      const child = arr[i]
+  if not is_tag(old_tree) then
+    for i = 1, table.maxn(old_tree) do
+      const child = old_tree[i]
       if child ~= nil then self:_unmount_tree(child) end
     end
-  elseif node_type == 'tag' then
+    return
+  end
+
+  const Component = old_tree.name
+  if type(Component) == 'string' then
     -- Tag children can be any tree type, so recurse with _unmount_tree
-    self:_unmount_tree((old_tree --[[@as morph.Tag]]).children)
-  elseif node_type == 'component' then
-    const tag = old_tree --[[@as morph.Tag]]
-    const Component = tag.name --[[@as morph.Component<unknown, unknown>]]
+    self:_unmount_tree(old_tree.children)
+    return
+  end
 
-    -- Skip if already unmounted (a prior unmount error can leave old_tree stale).
-    if not tag.ctx then return end
-    const ctx = tag.ctx
+  -- Skip if already unmounted (a prior unmount error can leave old_tree stale).
+  const ctx = old_tree.ctx
+  if not ctx then return end
 
-    -- Unmount children first (depth-first)
-    self:_unmount_tree(ctx.prev_rendered_children)
+  -- Unmount children first (depth-first)
+  self:_unmount_tree(ctx.prev_rendered_children)
 
-    -- Then unmount this component
-    ctx.phase = 'unmount'
-    const ok, err = pcall(Component, ctx)
-    ctx.on_change = nil
-    ctx._register_after_render_callback = nil
-    tag.ctx = nil
-    if not ok then
-      error(RenderError.new(tostring(err), ctx.name, 'unmount', self:_trace_names()), 0)
-    end
+  -- Then unmount this component
+  ctx.phase = 'unmount'
+  const ok, err = pcall(Component, ctx)
+  ctx.on_change = nil
+  ctx._register_after_render_callback = nil
+  old_tree.ctx = nil
+  if not ok then
+    error(RenderError.new(tostring(err), ctx.name, 'unmount', self:_trace_names()), 0)
   end
 end
 
@@ -858,35 +865,26 @@ function Reconciler:reconcile(old_tree, new_tree)
   if old_type ~= new_type then self:_unmount_tree(old_tree) end
 
   -- Primitives pass through untouched: no lifecycle, nothing to match.
-  if new_type == 'nil' or new_type == 'boolean' or new_type == 'string' or new_type == 'number' then
-    return new_tree
+  if type(new_tree) ~= 'table' then return new_tree end
+
+  if not is_tag(new_tree) then
+    const old_array = type(old_tree) == 'table' and not is_tag(old_tree) ? old_tree : nil
+    return self:reconcile_array(old_array, new_tree)
   end
 
-  if new_type == 'array' then
-    const old_array = (old_type == 'array') and old_tree --[[@as morph.Node[]?]] or nil
-    return self:reconcile_array(old_array, new_tree --[[@as morph.Node[] ]])
-  end
+  const name = new_tree.name
+  if type(name) ~= 'string' then return self:reconcile_component(old_tree, new_tree, name) end
 
-  if new_type == 'tag' then
-    const new_tag = new_tree --[[@as morph.Tag]]
-    const old_children = (old_type == new_type) and (old_tree --[[@as morph.Tag]]).children or nil
-    const rendered = h(
-      new_tag.name --[[@as string]],
-      new_tag.attributes,
-      self:reconcile(old_children, new_tag.children)
-    )
-    -- Identity is a value: a hex id minted on mount and copied along matches.
-    -- It lives on the app-side node (the graph the next diff sees); the
-    -- wrapper mirrors it for the probe.
-    local stamp = (old_type == 'tag') and (old_tree --[[@as morph.Tag]]).stamp or nil
-    if not stamp then stamp = self:_mint_stamp() end
-    new_tag.stamp = stamp
-    rendered.stamp = stamp
-    return rendered
-  end
-
-  -- Components are the only remaining node type.
-  return self:reconcile_component(old_tree, new_tree --[[@as morph.Tag]])
+  const old_tag = old_type == 'tag' and is_tag(old_tree) ? old_tree : nil
+  const children = self:reconcile(old_tag?.children, new_tree.children)
+  const rendered = h(name, new_tree.attributes, children)
+  -- Identity is a value: a hex id minted on mount and copied along matches.
+  -- It lives on the app-side node (the graph the next diff sees); the
+  -- wrapper mirrors it for the probe.
+  const stamp = old_tag?.stamp or self:_mint_stamp()
+  new_tree.stamp = stamp
+  rendered.stamp = stamp
+  return rendered
 end
 
 --- Reconcile arrays of nodes by matching old to new on identity keys (node
@@ -903,19 +901,9 @@ function Reconciler:reconcile_array(old_nodes, new_nodes)
   --- @param index integer fallback key if no explicit key
   --- @return string
   local function node_kind_key(node, index)
-    const t = tree_kind(node)
-    if t == 'nil' or t == 'boolean' or t == 'string' or t == 'number' then
-      return t .. '-' .. tostring(index)
-    elseif t == 'array' then
-      return 'array-' .. tostring(index)
-    elseif t == 'tag' then
-      const tag = node --[[@as morph.Tag]]
-      return 'tag-' .. tostring(tag.name) .. '-' .. tostring(tag.attributes.key or index)
-    elseif t == 'component' then
-      const tag = node --[[@as morph.Tag]]
-      return 'component-' .. tostring(tag.name) .. '-' .. tostring(tag.attributes.key or index)
-    end
-    error 'unreachable'
+    const kind = tree_kind(node)
+    if not is_tag(node) then return kind .. '-' .. tostring(index) end
+    return kind .. '-' .. tostring(node.name) .. '-' .. tostring(node.attributes.key or index)
   end
 
   --- @type morph.Node[]
@@ -929,7 +917,7 @@ function Reconciler:reconcile_array(old_nodes, new_nodes)
   for i = 1, table.maxn(old_nodes) do
     const node = old_nodes[i]
     if node ~= nil then
-      const key = node_kind_key(node --[[@as morph.Node]], i)
+      const key = node_kind_key(node, i)
       old_by_key[key] = node
     end
   end
@@ -940,7 +928,7 @@ function Reconciler:reconcile_array(old_nodes, new_nodes)
     const new_node = new_nodes[i]
     if new_node == nil then continue end
 
-    const key = node_kind_key(new_node --[[@as morph.Node]], i)
+    const key = node_kind_key(new_node, i)
     const old_node = old_by_key[key]
 
     if old_node then
@@ -964,17 +952,14 @@ end
 --- Reconcile a component node (mount, update, or reuse existing context).
 --- @param old_tree morph.Tree
 --- @param new_tag morph.Tag
-function Reconciler:reconcile_component(old_tree, new_tag)
-  const Component = new_tag.name --[[@as morph.Component<unknown, unknown>]]
-
+--- @param Component morph.Component<unknown, unknown> The name of `new_tag`.
+function Reconciler:reconcile_component(old_tree, new_tag, Component)
   -- Try to reuse existing context from old tree
   local ctx --- @type morph.Ctx<unknown, unknown>?
-  const old_type = tree_kind(old_tree)
-  if old_type == 'component' then
-    const old_tag = old_tree --[[@as morph.Tag]]
+  if is_tag(old_tree) and type(old_tree.name) ~= 'string' then
     -- Only reuse context when the component function is the same
-    if old_tag.name == Component then
-      ctx = old_tag.ctx
+    if old_tree.name == Component then
+      ctx = old_tree.ctx
     else
       -- Component function changed: unmount old, mount fresh
       self:_unmount_tree(old_tree)
@@ -984,14 +969,13 @@ function Reconciler:reconcile_component(old_tree, new_tag)
   if ctx then
     ctx.phase = 'update'
   else
-    const props = new_tag.attributes --[[@as unknown]]
+    const props = new_tag.attributes
     ctx = Ctx.new(self.document.bufnr, self.document, props, nil, new_tag.children)
   end
 
   -- Set the name before calling Component so ctx.name is populated if it
   -- throws. A self-naming component (ctx.name = 'X') overrides this.
-  --- @diagnostic disable-next-line: need-check-nil
-  if ctx.name == '' then ctx.name = debug.getinfo(Component, 'n').name or '<anonymous>' end
+  if ctx.name == '' then ctx.name = debug.getinfo(Component, 'n')?.name ?? '<anonymous>' end
 
   -- Update props/children and wire the callbacks; the closures are stable for
   -- the mount's lifetime.
@@ -1017,20 +1001,19 @@ function Reconciler:reconcile_component(old_tree, new_tag)
     const reconciled, res =
       pcall(self.reconcile, self, ctx.prev_rendered_children, rendered_children)
     if not reconciled then
-      const state = ctx.state --[[@as morph.ErrorBoundaryState]]
-      state.has_error = true
-      const is_render_error = getmetatable(res) == RenderError
-      -- The short-circuits below only read RenderError fields after the
-      -- metatable check proved the shape; the cast records that for the
-      -- analyzer, which cannot narrow through getmetatable.
-      const render_error = res --[[@as morph.RenderError]]
-      state.error = {
-        message = is_render_error ? render_error.message : tostring(res),
-        component_name = is_render_error ? render_error.component_name : '',
-        phase = is_render_error ? render_error.phase : '',
-        render_trace = is_render_error ? render_error.render_trace : self:_trace_names(),
+      --- @diagnostic disable-next-line: unchecked-cast The context of an ErrorBoundary has its props and state.
+      const boundary = ctx --[[@as morph.Ctx<morph.ErrorBoundaryProps, morph.ErrorBoundaryState>]]
+      const state = assert(boundary.state)
+      const cause = as_render_error(res)
+      const failure = {
+        message = cause ? cause.message : tostring(res),
+        component_name = cause ? cause.component_name : '',
+        phase = cause ? cause.phase : '',
+        render_trace = cause ? cause.render_trace : self:_trace_names(),
       }
-      rendered_children = ctx:build_error_fallback()
+      state.has_error = true
+      state.error = failure
+      rendered_children = build_error_fallback(boundary.props, failure)
       result = self:reconcile(ctx.prev_rendered_children, rendered_children)
     else
       result = res
@@ -1141,8 +1124,7 @@ function Reconciler:teardown()
 
   -- Remove the unmount autocmd, then hand the buffer-side resources (cleanup
   -- hooks, keymaps, namespace, watcher, probe, diff state) back to Morph.
-  --- @diagnostic disable-next-line: param-type-mismatch
-  vim.api.nvim_del_autocmd(self.unmount_autocmd_id)
+  vim.api.nvim_del_autocmd(assert(self.unmount_autocmd_id))
   self.document:_release_mount_resources()
   self.old_tree = nil
 end
@@ -1176,6 +1158,15 @@ end
 --- @field of_delete? integer
 --- @field of_change? fun(a: T, b: T, ai: integer, bi: integer): integer
 
+--- @generic T
+--- @param list T[]
+--- @param index integer
+--- @return T
+local function item_at(list, index)
+  --- @diagnostic disable-next-line: unchecked-cast A list may hold nils, which `T` does not say.
+  return list[index] --[[@as T]]
+end
+
 --- Compute the minimal edit sequence to transform `from` into `to`.
 --- @generic T
 --- @param opts morph.LevenshteinOpts<T>
@@ -1202,15 +1193,14 @@ local function levenshtein(opts)
   for i = 1, m do
     const row, above = assert(dp[i]), assert(dp[i - 1])
     for j = 1, n do
-      const a, b = from[i], to[j]
+      const a, b = item_at(from, i), item_at(to, j)
       if are_any_equal and a == b then
         row[j] = assert(above[j - 1])
       else
         row[j] = math.min(
           assert(above[j]) + cost_of_delete,
           assert(row[j - 1]) + cost_of_add,
-          -- A list may hold nils, which `T` does not say.
-          assert(above[j - 1]) + cost_of_change(a --[[@as T]], b --[[@as T]], i, j)
+          assert(above[j - 1]) + cost_of_change(a, b, i, j)
         )
       end
     end
@@ -1231,25 +1221,22 @@ local function levenshtein(opts)
     const can_add = j > 0 and assert(row[j - 1]) + cost_of_add == current
     local can_diag = false
     if above and j > 0 then
-      const a, b = from[i], to[j]
-      const change_cost =
-        are_any_equal and a == b ? 0 : cost_of_change(a --[[@as T]], b --[[@as T]], i, j)
+      const a, b = item_at(from, i), item_at(to, j)
+      const change_cost = are_any_equal and a == b ? 0 : cost_of_change(a, b, i, j)
       can_diag = assert(above[j - 1]) + change_cost == current
     end
 
     -- Choose operation with priority: delete > add > diagonal (change/keep)
     if can_delete then
-      table.insert(changes, { kind = 'delete', item = from[i] --[[@as T]], index = i })
+      table.insert(changes, { kind = 'delete', item = item_at(from, i), index = i })
       i -= 1
     elseif can_add then
-      table.insert(changes, { kind = 'add', item = to[j] --[[@as T]], index = i + 1 })
+      table.insert(changes, { kind = 'add', item = item_at(to, j), index = i + 1 })
       j -= 1
     elseif can_diag then
-      if not are_any_equal or from[i] ~= to[j] then
-        table.insert(
-          changes,
-          { kind = 'change', from = from[i] --[[@as T]], to = to[j] --[[@as T]], index = i }
-        )
+      const a, b = item_at(from, i), item_at(to, j)
+      if not are_any_equal or a ~= b then
+        table.insert(changes, { kind = 'change', from = a, to = b, index = i })
       end
       i, j = i - 1, j - 1
     else
@@ -1311,9 +1298,7 @@ function Morph.markup_to_lines(opts)
   --- @param node morph.Tree
   --- @param parent_readonly? boolean
   local function visit(node, parent_readonly)
-    const node_type = tree_kind(node)
-
-    if node_type == 'string' then
+    if type(node) == 'string' then
       -- Readonly text needs extmarks of its own, or the guard could not see an
       -- edit to it. So a readonly string gets an implicit text tag, both at the
       -- top level of a locked render and under a readonly parent, where the
@@ -1333,29 +1318,30 @@ function Morph.markup_to_lines(opts)
       -- like big tables emit one single-line string per cell, and vim.split
       -- spins up a gsplit closure plus segment bookkeeping for every one of
       -- them. A plain find skips all of that when there is nothing to split.
-      const s = node --[[@as string]]
-      if not s:find('\n', 1, true) then
-        emit_text(s)
+      if not node:find('\n', 1, true) then
+        emit_text(node)
       else
-        const parts = vim.split(s, '\n')
+        const parts = vim.split(node, '\n')
         for i, part in ipairs(parts) do
           if i > 1 then emit_newline() end
           emit_text(part)
         end
       end
-    elseif node_type == 'number' then
+    elseif type(node) == 'number' then
       -- Numbers render as their string form and share the string path's
       -- implicit-tag treatment; a stringified number holds no newline, so the
       -- delegation below never reaches the split path.
-      return visit(tostring(node --[[@as number]]), parent_readonly)
-    elseif node_type == 'array' then
-      const nodes = node --[[@as morph.Node[] ]]
-      for i = 1, table.maxn(nodes) do
-        const child = nodes[i]
+      return visit(tostring(node), parent_readonly)
+    elseif type(node) ~= 'table' then
+      -- nil/boolean nodes produce no output, and any other type raises here.
+      tree_kind(node)
+    elseif not is_tag(node) then
+      for i = 1, table.maxn(node) do
+        const child = node[i]
         if child ~= nil then visit(child, parent_readonly) end
       end
-    elseif node_type == 'tag' then
-      const tag = node --[[@as morph.Tag]]
+    elseif type(node.name) == 'string' then
+      const tag = node
       table.insert(text_accumulators, { text = {} })
 
       -- A readonly tag locks its entire subtree: every element inside
@@ -1378,9 +1364,8 @@ function Morph.markup_to_lines(opts)
       tag.curr_text = table.concat(acc.text)
 
       if opts.on_tag then opts.on_tag(tag, start0, stop0) end
-    elseif node_type == 'component' then
-      const tag = node --[[@as morph.Tag]]
-      const Component = tag.name --[[@as morph.Component<unknown, unknown>]]
+    else
+      const tag, Component = node, node.name
       const ctx = Ctx.new(nil, nil, tag.attributes, nil, tag.children)
 
       const start0 = Pos00.new(curr_line1 - 1, curr_col1 - 1)
@@ -1396,7 +1381,6 @@ function Morph.markup_to_lines(opts)
 
       if opts.on_tag then opts.on_tag(tag, start0, stop0) end
     end
-    -- nil/boolean nodes produce no output
   end
 
   visit(opts.tree, opts.readonly_default)
@@ -1557,13 +1541,10 @@ function Morph.patch_lines(bufnr, old_lines, new_lines, opts)
     const line0 = prefix + change.index - 1
 
     if change.kind == 'add' then
-      --- @cast change morph.LevenshteinChangeAdd<string>
       vim.api.nvim_buf_set_lines(bufnr, line0, line0, true, { change.item })
     elseif change.kind == 'delete' then
-      --- @cast change morph.LevenshteinChangeDelete<string>
       vim.api.nvim_buf_set_lines(bufnr, line0, line0 + 1, true, {})
     elseif change.kind == 'change' then
-      --- @cast change morph.LevenshteinChangeChange<string>
       -- For changed lines, do character-level diffing for minimal edits
       const char_changes = levenshtein {
         from = vim.split(change.from, ''),
@@ -1573,13 +1554,10 @@ function Morph.patch_lines(bufnr, old_lines, new_lines, opts)
       for _, char_change in ipairs(char_changes) do
         const col0 = char_change.index - 1
         if char_change.kind == 'add' then
-          --- @cast char_change morph.LevenshteinChangeAdd<string>
           vim.api.nvim_buf_set_text(bufnr, line0, col0, line0, col0, { char_change.item })
         elseif char_change.kind == 'delete' then
-          --- @cast char_change morph.LevenshteinChangeDelete<string>
           vim.api.nvim_buf_set_text(bufnr, line0, col0, line0, col0 + 1, {})
         elseif char_change.kind == 'change' then
-          --- @cast char_change morph.LevenshteinChangeChange<string>
           vim.api.nvim_buf_set_text(bufnr, line0, col0, line0, col0 + 1, { char_change.to })
         end
       end
@@ -1643,9 +1621,7 @@ end
 local function restore_buffer_keymaps(self)
   for _, keymap in ipairs(KEYMAP_MODES) do
     for _, map in ipairs(vim.api.nvim_buf_get_keymap(self.bufnr, keymap.mode)) do
-      const opts = { buffer = self.bufnr } --[[@as vim.keymap.del.Opts]]
-      --- @diagnostic disable-next-line: param-type-mismatch
-      pcall(vim.keymap.del, keymap.mode, map.lhs, opts)
+      pcall(vim.api.nvim_buf_del_keymap, self.bufnr, keymap.mode, assert(map.lhs))
     end
     for _, map in pairs(self.original_keymaps[keymap.mode] or {}) do
       -- Wrap mapset in nvim_buf_call to ensure buffer-local maps are restored
@@ -1685,12 +1661,7 @@ function Morph.new(bufnr, opts)
   if bufnr == nil or bufnr == 0 then bufnr = vim.api.nvim_get_current_buf() end
 
   -- Each buffer gets its own namespace for extmarks
-  const buffer_vars = assert(vim.b[bufnr])
-  local ns = buffer_vars._renderer_ns --[[@as integer?]]
-  if ns == nil then
-    ns = vim.api.nvim_create_namespace('morph:' .. tostring(bufnr))
-    buffer_vars._renderer_ns = ns
-  end
+  const ns = vim.api.nvim_create_namespace('morph:' .. tostring(bufnr))
 
   const self = setmetatable({
     bufnr = bufnr,
@@ -1712,7 +1683,7 @@ function Morph.new(bufnr, opts)
     cleanup_hooks = {},
     buf_watcher = nil, -- Created lazily in _ensure_buf_watcher()
     reconciler = nil, -- Created by mount()
-  } --[[@as morph.Morph]], Morph)
+  }, Morph)
 
   -- Snapshot all buffer-local keymaps so we can restore them before each render
   for _, keymap in ipairs(KEYMAP_MODES) do
@@ -1866,7 +1837,7 @@ function Morph:render(tree)
   table.sort(handled_keys, |a, b| -> #a.lhs < #b.lhs)
   for _, key in ipairs(handled_keys) do
     const mode, lhs = key.mode, key.lhs
-    vim.keymap.set(mode, lhs, function()
+    const function press()
       const result = self:_dispatch_keypress(mode, lhs)
 
       -- '' swallows the keypress; normal mode needs the g@ no-op trick.
@@ -1875,12 +1846,14 @@ function Morph:render(tree)
         return 'g@ '
       end
       return result
-    end, {
-      buffer = self.bufnr,
+    end
+    vim.api.nvim_buf_set_keymap(self.bufnr, mode, lhs, '', {
+      callback = press,
       expr = true,
+      noremap = true,
       nowait = self.nowait,
       replace_keycodes = true,
-    } --[[@as vim.keymap.set.Opts]])
+    })
   end
 
   -- Buffers always have one line, so an empty tree yields { '' }.
@@ -2089,7 +2062,7 @@ function Morph:get_element_by_id(id)
   for tag, extmark_id in pairs(self.text_content.tags_to_extmark_ids) do
     if tag.attributes.id == id then
       const extmark = assert(Extmark.by_id(self.bufnr, self.ns, extmark_id))
-      return vim.tbl_extend('force', {}, tag, { extmark = extmark }) --[[@as morph.Element]]
+      return vim.tbl_extend('force', {}, tag, { extmark = extmark })
     end
   end
 end
@@ -2124,11 +2097,17 @@ function Morph:_dispatch_keypress(mode, lhs)
   -- Dispatch to handlers, bubbling up until one handles it
   local should_cancel = false
   for _, elem in ipairs(elements) do
-    --- @type unknown
-    const handler = vim.tbl_get(elem.attributes, mode .. 'map', lhs)
-    if not vim.is_callable(handler) then continue end
+    const attributes = elem.attributes
+    const maps = {
+      i = attributes.imap,
+      n = attributes.nmap,
+      v = attributes.vmap,
+      x = attributes.xmap,
+      o = attributes.omap,
+    } --- @type table<string, table<string, morph.TagEventHandler>?>
+    const handler = maps[mode]?.[lhs]
+    if not handler or not vim.is_callable(handler) then continue end
 
-    --- @cast handler fun(event: table): string?
     const event = { tag = elem, mode = mode, lhs = lhs, bubble_up = true }
     const result = handler(event)
 
@@ -2392,9 +2371,8 @@ end
 --- @return table? event
 local function fire_tag_on_change(tag, text)
   const on_change = tag.attributes.on_change
-  if not vim.is_callable(on_change) then return nil end
+  if not on_change or not vim.is_callable(on_change) then return nil end
   const event = { text = text, bubble_up = true }
-  --- @diagnostic disable-next-line: need-check-nil
   on_change(event)
   return event
 end
@@ -2416,14 +2394,12 @@ function Morph:_on_bytes_burst()
   const top0, bottom0 = Morph.changed_rows(self.text_content.lines, lines)
   -- No changed rows means content identical to the snapshot: type-and-delete
   -- bursts land here and correctly police nothing.
-  if not top0 then return end
+  if not top0 or not bottom0 then return end
 
   -- The rows that judged this burst, for tests and debugging.
   self._last_changed_rows = { top0, bottom0 }
 
-  -- A non-nil top0 guarantees a real bottom0; the checker cannot narrow
-  -- multi-returns, so cast it.
-  const editable, locked = self:_collect_changed_tags(top0, bottom0 --[[@as integer]])
+  const editable, locked = self:_collect_changed_tags(top0, bottom0)
 
   -- A changed readonly tag with no changed editable descendant is a
   -- violation (the edit touched locked text that no hole's edit explains).
@@ -2616,6 +2592,7 @@ function Probe:_texts()
   -- and a truly empty read as an empty store.
   const line = vim.api.nvim_buf_get_lines(self.bufnr, 0, 1, false)[1] or ''
   if line == '' then return {} end
+  --- @diagnostic disable-next-line: unchecked-cast `_write` encoded these states.
   return vim.json.decode(line) --[[@as morph.probe.States]]
 end
 
@@ -2781,17 +2758,16 @@ const TRAVERSALS = { undo = true, redo = true, earlier = true, later = true }
 --- back rather than traversing the main buffer's chrome-contaminated tree.
 --- Called after `restore_buffer_keymaps`, which wipes buffer keymaps each render.
 function Morph:_install_probe_keymaps()
-  const opts = { buffer = self.bufnr, nowait = true, silent = true } --[[@as vim.keymap.set.Opts]]
   for _, lhs in ipairs { 'u', '<C-r>', 'g-', 'g+' } do
     const keys = vim.keycode(lhs)
-    vim.keymap.set(
-      'n',
-      lhs,
-      || -> do
+    vim.api.nvim_buf_set_keymap(self.bufnr, 'n', lhs, '', {
+      callback = || -> do
         self:_probe_traverse { cmd = 'normal', bang = true, args = { vim.v.count1 .. keys } }
       end,
-      opts
-    )
+      noremap = true,
+      nowait = true,
+      silent = true,
+    })
   end
 end
 
@@ -2819,7 +2795,15 @@ function Morph:_install_probe_cmdline()
       -- probe once the command line has closed.
       pcall(vim.fn.setcmdline, 'echo ""')
       vim.schedule(|| -> do
-        self:_probe_traverse(parsed --[[@as vim.api.keyset.cmd]])
+        -- `range` holds the number of `:undo N`. `count` is left out, because
+        -- Neovim 0.10 and 0.11 set it to 0 for a plain `:undo`, which then
+        -- undoes every edit.
+        self:_probe_traverse {
+          cmd = parsed.cmd,
+          args = parsed.args,
+          bang = parsed.bang,
+          range = parsed.range,
+        }
       end)
     end,
   })
@@ -2999,7 +2983,7 @@ Morph.ErrorBoundary = function(ctx)
     state.error = nil
   end
 
-  if state.has_error then return ctx:build_error_fallback() end
+  if state.error then return build_error_fallback(ctx.props, state.error) end
 
   return ctx.children
 end
@@ -3176,16 +3160,15 @@ local function restore_mode_and_wait(target_mode, callback)
   end
 
   const mode_pattern = current_mode .. ':' .. target_mode
-  local mode_changed_id
+  local mode_changed_id --- @type integer?
   -- Defer the callback onto a clean event-loop tick so it runs OUTSIDE the
   -- ModeChanged autocmd: a nested action (e.g. on_closed opening another float
   -- that startinserts) would otherwise run while the mode transition is still
   -- on the autocmd stack, and its startinsert would not stick.
   local function schedule_callback() vim.schedule(callback) end
   const fallback_timer = vim.defer_fn(function()
-    -- mode_changed_id reads as nil here because the closure may run before the
-    -- autocmd below is created; the pcall swallows that (and any close race).
-    pcall(vim.api.nvim_del_autocmd, mode_changed_id --[[@as integer]])
+    -- The pcall swallows a race with the autocmd, which deletes itself.
+    if mode_changed_id then pcall(vim.api.nvim_del_autocmd, mode_changed_id) end
     schedule_callback()
   end, 500)
 
@@ -3195,7 +3178,7 @@ local function restore_mode_and_wait(target_mode, callback)
     nested = true,
     callback = function()
       fallback_timer:stop()
-      pcall(vim.api.nvim_del_autocmd, mode_changed_id --[[@as integer]])
+      if mode_changed_id then pcall(vim.api.nvim_del_autocmd, mode_changed_id) end
       schedule_callback()
     end,
   })
@@ -3361,11 +3344,7 @@ function Morph.FloatingWindow(ctx)
           -- document is set by the Portal child's on_buf_create during this
           -- same render, which always precedes do_after_render callbacks.
           const on_win_create = assert(ctx.props.on_win_create)
-          on_win_create(
-            state.winnr --[[@as integer]],
-            state.bufnr,
-            state.document --[[@as morph.Morph]]
-          )
+          on_win_create(winnr, state.bufnr, assert(state.document))
         end)
       end
     elseif prev_open and not open then

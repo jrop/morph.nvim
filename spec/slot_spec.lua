@@ -284,7 +284,7 @@ describe('Morph.Slot', function()
     end, unmounts)
     nv:input 'A two<C-s><Esc>'
     local text = util.settled(nv, { ms = 150 }).text
-    local phases = nv:run(function() return _G.phases end) --[[@as string[] ]]
+    local phases = nv:run(function() return _G.phases end)
     nv:stop()
     return text, phases
   end

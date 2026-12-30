@@ -51,8 +51,9 @@ for _, renderer in ipairs {
     --- closures), so the child builds the tree from this plain description.
     --- @param layout (string|spec.Hole)[]
     local function mount(layout)
+      --- @param items (string|spec.Hole)[]
+      --- @param locked boolean
       nv:run(function(items, locked)
-        --- @cast items (string|spec.Hole)[]
         local util = dofile 'spec/util.lua'
         local Morph = require 'morph'
         local h = Morph.h

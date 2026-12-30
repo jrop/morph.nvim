@@ -177,6 +177,7 @@ function M.await_guard(nv, ms)
     local done = nv:run(function(...)
       local cap = ... --- @type integer?
       local window_open = function()
+        --- @diagnostic disable-next-line: unchecked-cast Each child spec keeps its instance there.
         local m = _G.m --[[@as morph.Morph?]]
         local w = m and m.buf_watcher
         return (w and w.pending_edits or 0) > 0
@@ -210,7 +211,7 @@ function M.settled(nv, opts)
     local out = { text = util.text(0), events = util.events { clear = o.clear } }
     if o.cursor then out.cursor = vim.api.nvim_win_get_cursor(0) end
     return out
-  end, opts or {}) --[[@as { text: string, events: spec.util.Event[], cursor: integer[]? }]]
+  end, opts or {})
 end
 
 return M

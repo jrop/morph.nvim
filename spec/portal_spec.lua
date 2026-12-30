@@ -152,10 +152,8 @@ describe('Portal', function()
     -- Create a custom component to test nesting
     --- @param ctx morph.Ctx<{}, {}>
     local function CustomComponent(ctx)
-      -- Splicing ctx.children nests a tree one level deep; the reconciler
-      -- flattens it, but the Tree alias only models one level, so assert it.
       local children = { 'Custom: ', ctx.children }
-      return h('text', {}, children --[[@as morph.Tree]])
+      return h('text', {}, children)
     end
 
     local r = Morph.new(source_buf)

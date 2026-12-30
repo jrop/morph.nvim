@@ -353,7 +353,7 @@ vim.pack.add { 'https://github.com/jrop/morph.nvim' }
 <details>
 <summary>lazy.nvim</summary>
 
-```lua
+```lua nocheck
 { 'jrop/morph.nvim' }
 ```
 
@@ -398,7 +398,7 @@ it renders no text and anchors the image's top-left cell where it renders, so
 the app lays out the cells the image covers, and text or other images can sit
 beside it. An example of this is two cards side by side on one row:
 
-```lua
+```lua nocheck
 {
   h(Morph.Img, { src = 'a.png', width = 24, height = 7, reserve = false }),
   string.rep(' ', 26),
@@ -444,7 +444,7 @@ Several attributes have special meaning in morph.nvim:
 - `extmark` - Raw extmark options passed to `nvim_buf_set_extmark()`
 - `key` - Helps the reconciler identify matchup old elements in arrays with new ones during updates (similar to React keys)
 
-```lua
+```lua nocheck
 -- Basic text element
 h('text', { hl = 'Comment' }, 'Hello world')
 

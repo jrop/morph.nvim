@@ -56,8 +56,8 @@ describe('types', function()
     -- The exit code is ignored, because it is nonzero whenever a fixture has
     -- its expected findings.
     local result = vim.system({ 'nvl', 'check' }, { cwd = project, text = true }):wait()
-    local output = result.stdout or ''
-    assert.ok(output:find '%d+ errors?, %d+ warnings? in ', output .. (result.stderr or ''))
+    local output, summary = result.stdout or '', result.stderr or ''
+    assert.ok(summary:find '%d+ errors?, %d+ warnings? in ', output .. summary)
 
     for name, lnum, code in output:gmatch '([%w_/.]+):(%d+):%d+: %a+: ([%w-]+):' do
       reported[name] = reported[name] or {}

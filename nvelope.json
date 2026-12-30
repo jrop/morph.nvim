@@ -6,6 +6,9 @@
       "repo": "jrop/img.nvim"
     }
   },
+  "diagnostics": {
+    "unchecked-cast": "warning"
+  },
   "libs": [
     "neovim"
   ],

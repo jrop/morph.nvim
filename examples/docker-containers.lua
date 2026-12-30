@@ -209,6 +209,7 @@ local function App(ctx)
       --- @type string[]
       const lines = vim.iter(vim.split(out.stdout or '', '\n')):filter(l -> l ~= ''):totable()
       for _, line in ipairs(lines) do
+        --- @diagnostic disable-next-line: unchecked-cast Docker prints one object of strings per line.
         const raw_container = vim.json.decode(line) --[[@as table<string, string?>]]
 
         ---@type morph.examples.DockerContainer

@@ -735,7 +735,8 @@ describe('Morph', function()
         assert.deep_equal(tags[1].attributes.id, 'normal')
 
         tags = r:get_elements_at { 0, 6 }
-        assert.equal(#tags >= 0, true) -- Should not error
+        local ids = vim.tbl_map(function(tag) return tag.attributes.id end, tags)
+        assert.deep_equal(ids, { 'empty', 'normal' })
       end)
     end)
 
@@ -1157,9 +1158,8 @@ describe('Morph', function()
         assert.deep_equal(elements_at_start[1].attributes.id, 'mixed')
 
         local elements_in_middle = r:get_elements_at { 0, 7 }
-        if #elements_in_middle > 0 then
-          assert.deep_equal(elements_in_middle[1].attributes.id, 'mixed')
-        end
+        assert.deep_equal(#elements_in_middle, 1)
+        assert.deep_equal(elements_in_middle[1].attributes.id, 'mixed')
       end)
     end)
   end)
@@ -3328,6 +3328,8 @@ describe('Morph', function()
         local ok = vim.wait(500, function() return get_text():find 'Count: 3' ~= nil end, 10)
         assert.equal(ok, true, 'debounce should render latest state, got: ' .. get_text())
         assert.deep_equal(get_text(), 'Count: 3')
+        vim.wait(150)
+        assert.deep_equal(render_count, 2, 'three updates in one window make one render')
       end)
     end)
 
@@ -3413,6 +3415,8 @@ describe('Morph', function()
     it('does not error when buffer is deleted during debounce window', function()
       -- with_buf helper deletes the buffer on exit; pending timer should be
       -- cleaned up by the BufDelete autocmd without errors
+      vim.v.errmsg = ''
+      local phases = {} --- @type string[]
       with_buf({}, function()
         --- @type morph.Ctx<{}, { count: integer }>
         local ctx_ref
@@ -3420,6 +3424,7 @@ describe('Morph', function()
         local function Counter(ctx)
           if ctx.phase == 'mount' then ctx.state = { count = 0 } end
           ctx_ref = ctx
+          table.insert(phases, ctx.phase)
           return { 'Count: ' .. ctx.state.count }
         end
 
@@ -3427,7 +3432,9 @@ describe('Morph', function()
         r:mount(h(Counter), { debounce_ms = 100 })
         ctx_ref:update { count = 1 } -- starts debounce timer
       end)
-      -- No error expected
+      vim.wait(200)
+      assert.equal(vim.v.errmsg, '')
+      assert.deep_equal(phases, { 'mount', 'unmount' })
     end)
 
     it('renders with latest state after coalescing', function()
@@ -3565,8 +3572,8 @@ describe('Morph', function()
         leaked_ctx:update { items = { 'x', 'y' } }
 
         assert.deep_equal(get_text(), 'xy')
-        assert.equal(mount_count > 0, true)
-        assert.equal(unmount_count > 0, true)
+        assert.deep_equal(mount_count, 2)
+        assert.deep_equal(unmount_count, 3)
       end)
     end)
 
@@ -4022,6 +4029,18 @@ describe('Morph', function()
       assert.deep_equal(result, 'line 1\nstyled\nline 3')
     end)
 
+    it('gives a component no buffer and no document in markup_to_string', function()
+      local seen = {} --- @type { bufnr?: integer, document?: morph.Morph }[]
+      --- @param ctx morph.Ctx<{}, nil>
+      local function Component(ctx)
+        table.insert(seen, { bufnr = ctx.bufnr, document = ctx.document })
+        return 'text'
+      end
+
+      assert.equal(Morph.markup_to_string { tree = h(Component) }, 'text')
+      assert.deep_equal(seen, { {}, {} })
+    end)
+
     it('handles arrays with nil holes in markup_to_lines', function()
       local lines = Morph.markup_to_lines {
         tree = {
@@ -4467,6 +4486,7 @@ describe('RenderError', function()
       assert.equal(ok, false)
       assert.equal(getmetatable(err) == RenderError, true, 'should be a RenderError object')
       assert.deep_equal(
+        --- @diagnostic disable-next-line: unchecked-cast The assertion above tests the metatable.
         (err --[[@as morph.RenderError]]).render_trace,
         { 'Root', 'Middle' },
         'render_trace should be string names'

@@ -554,7 +554,9 @@ describe('FloatingWindow nested open from on_closed', function()
     -- run string.dumps its callback into the child nvim, so a host-side
     -- local could not carry the ctx across.
     nv:run(function()
-      (_G.app --[[@as morph.Ctx<{}, { show_a: boolean, show_b?: boolean }>]]):update {
+      local app = _G.app
+      if not app then error 'the app did not mount' end
+      app:update {
         show_a = false,
       }
     end)

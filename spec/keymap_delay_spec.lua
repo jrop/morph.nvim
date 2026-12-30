@@ -43,6 +43,22 @@ describe('key handlers', function()
     assert(waited_ms < 500, ('the handler ran after %d ms'):format(waited_ms))
   end)
 
+  it('does not run a mapping of the user for the keys that a handler returns', function()
+    nv:run(function()
+      local h = require('morph').h
+      vim.keymap.set('n', 'x', _G.record 'user x')
+      require('morph')
+        .new(dofile('spec/util.lua').scratch_buf { focus = true })
+        :render { h('text', { nmap = { d = function() return 'x' end } }, 'row') }
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    end)
+
+    nv:input 'd'
+
+    assert.deep_equal(nv:run(function() return _G.keys end), {})
+    assert.deep_equal(nv:run(function() return vim.api.nvim_get_current_line() end), 'ow')
+  end)
+
   --- Whether the child's mapping of `d` in the current buffer has `nowait`.
   --- @return boolean
   local function d_has_nowait()

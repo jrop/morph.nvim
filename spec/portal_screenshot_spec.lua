@@ -446,7 +446,7 @@ describe('Portal screenshot', function()
       --- @param ctx morph.Ctx<{}, {}>
       local function Label(ctx)
         local children = { 'Label: ', ctx.children }
-        return h('text', {}, children --[[@as morph.Tree]])
+        return h('text', {}, children)
       end
 
       vim.api.nvim_set_current_buf(source_buf)
@@ -595,7 +595,7 @@ describe('Portal screenshot', function()
 
     local contents = nv:run(function()
       local results = {}
-      for _, buf in ipairs(_G._test_portal_bufs --[[@as integer[] ]]) do
+      for _, buf in ipairs(_G._test_portal_bufs) do
         table.insert(results, vim.api.nvim_buf_get_lines(buf, 0, -1, false)[1])
       end
       return results
@@ -718,13 +718,13 @@ describe('Portal screenshot', function()
       --- @param ctx morph.Ctx<{}, {}>
       local function Label(ctx)
         local children = { '[', ctx.children, ']' }
-        return h('text', {}, children --[[@as morph.Tree]])
+        return h('text', {}, children)
       end
 
       --- @param ctx morph.Ctx<{}, {}>
       local function Greeting(ctx)
         local children = { 'Hello, ', ctx.children, '!' }
-        return h('text', {}, children --[[@as morph.Tree]])
+        return h('text', {}, children)
       end
 
       vim.api.nvim_set_current_buf(source_buf)

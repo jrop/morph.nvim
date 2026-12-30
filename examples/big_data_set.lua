@@ -198,9 +198,9 @@ local function generate_users(n)
   const users = {}
 
   for _i = 1, n do
-    const first = first_names[math.random(#first_names)] --[[@as string]]
-    const last = last_names[math.random(#last_names)] --[[@as string]]
-    const domain = domains[math.random(#domains)] --[[@as string]]
+    const first = assert(first_names[math.random(#first_names)])
+    const last = assert(last_names[math.random(#last_names)])
+    const domain = assert(domains[math.random(#domains)])
 
     -- Generate varied username patterns
     local username

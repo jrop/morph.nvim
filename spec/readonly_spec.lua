@@ -85,7 +85,10 @@ describe('readonly regions', function()
     assert.equal(result.ok, true)
     assert.equal(result.err, 'nil')
     assert.equal(result.text, 'Xalpha\nbeta\ngamma')
-    assert.equal(#result.events > 0, true)
+    assert.deep_equal(result.events, {
+      { id = 'inner', text = 'Xalpha\nbeta' },
+      { id = 'outer', text = 'Xalpha\nbeta\ngamma' },
+    })
   end)
 
   it('reverts a typed edit inside a readonly region', function()
@@ -102,7 +105,7 @@ describe('readonly regions', function()
 
     nv:input 'dd'
     local result = util.settled(nv, { ms = 200 })
-    assert.ok(string.find(result.text, 'Ada', 1, true) ~= nil)
+    assert.equal(result.text, 'Name: [Ada] Age: [36]')
   end)
 
   it(

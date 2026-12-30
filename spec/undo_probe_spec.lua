@@ -505,6 +505,22 @@ describe('region-aware undo', function()
     assert.deep_equal(undone, 'status: working\nX:[base]')
   end)
 
+  it('undoes one edit with :undo, and the edits after N with :undo N', function()
+    mount_status_filter(nv)
+    for _, key in ipairs { 'A', 'B', 'C' } do
+      cursor_to_r(nv)
+      nv:input('i' .. key .. '<Esc>')
+      drain_refresh(nv)
+    end
+    assert.equal(util.settled(nv, {}).text, 'status: working\nX:[CBAbase]')
+
+    nv:input ':undo<CR>'
+    assert.equal(util.settled(nv, { ms = 200 }).text, 'status: working\nX:[BAbase]')
+
+    nv:input ':undo 0<CR>'
+    assert.equal(util.settled(nv, { ms = 200 }).text, 'status: working\nX:[base]')
+  end)
+
   -- Unmount deletes the ex-command interception autocmd, so a remount must
   -- re-arm it: without that, `:undo` after remount falls through to native
   -- traversal and reverts chrome renders instead of region edits.
