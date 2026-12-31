@@ -433,19 +433,14 @@ Extmark.__index = Extmark
 --- @param opts? vim.api.keyset.set_extmark
 --- @return morph.Extmark
 function Extmark.new(bufnr, ns, start, stop, opts)
-  const extmark_opts = {
+  --- @type vim.api.keyset.set_extmark
+  const defaults = {
     end_row = stop[1],
     end_col = stop[2],
     right_gravity = false,
     end_right_gravity = true,
   }
-  if opts then
-    for k, v in next, opts do
-      -- Caller opts may override any keyset field; the dynamic key defeats
-      -- per-field checking, so the value is trusted as-is.
-      extmark_opts[k] = v
-    end
-  end
+  const extmark_opts = vim.tbl_extend('force', defaults, opts or {})
 
   const id = vim.api.nvim_buf_set_extmark(bufnr, ns, start[1], start[2], extmark_opts)
   return setmetatable({ id = id, start = start, stop = stop, bufnr = bufnr }, Extmark)
